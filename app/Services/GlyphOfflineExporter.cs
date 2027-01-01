@@ -103,6 +103,8 @@ public sealed class GlyphOfflineExporter
 
     private static readonly int[] DensityDigits = { 17, 23, 18, 19, 21, 20, 22, 25, 16, 24 };
     private static readonly int[] FlowHighGlyphs = { 11, 10, 3, 5, 32 }; // + * # % @
+    private static readonly int[] FrozenDenseGlyphs = { 24, 34, 50, 51, 36, 55, 45, 3, 5, 6, 32, 4, 25, 40, 43, 56 };
+    private static readonly int[] FrozenFlowGlyphs = { 13, 29, 15, 60, 92, 94, 11, 3 };
 
     public static string? FindTool(string exeName)
     {
@@ -393,10 +395,10 @@ public sealed class GlyphOfflineExporter
 
     private static int HexNibbleToGlyph(int n) => n < 10 ? (16 + n) : (33 + (n - 10));
 
-    private static string ResolveRemixMode(int mask, int slotW, int col, int row, int hDrift, int vDrift, float edgeSpread)
+    private static string ResolveRemixMode(int mask, int slotW, int col, int row, int hDrift, int vDrift, float edgeSpread, bool isFrozen)
     {
         if (mask <= 0) return "shape";
-        if ((mask & 1) != 0 && edgeSpread > 0.30f) return "shape";
+        if (!isFrozen && (mask & 1) != 0 && edgeSpread > 0.30f) return "shape";
 
         Span<int> enabled = stackalloc int[11];
         int count = 0;
@@ -686,6 +688,7 @@ public sealed class GlyphOfflineExporter
 
                     if (isBraille)
                     {
+                        bool frozenB = textAnim == "frozen";
                         for (int my = 0; my < cellH; my++)
                         {
                             int dstRow = ((baseY + my) * outW + baseX) * 3;
@@ -695,7 +698,7 @@ public sealed class GlyphOfflineExporter
                                 int bx = Math.Min(2, (mx * 3) / cellW);
                                 float fx = ((mx + 0.5f) * 2f / cellW) % 1f - 0.5f;
                                 float fy = ((my + 0.5f) * 3f / cellH) % 1f - 0.5f;
-                                bool dotOn = subL[by * 3 + bx] > 0.16f && (fx * fx + fy * fy) < 0.13f;
+                                bool dotOn = (frozenB || subL[by * 3 + bx] > 0.16f) && (fx * fx + fy * fy) < 0.13f;
                                 int dst = dstRow + mx * 3;
                                 outCanvas[dst] = (byte)(dotOn ? inkR : bgR);
                                 outCanvas[dst + 1] = (byte)(dotOn ? inkG : bgG);
@@ -705,8 +708,9 @@ public sealed class GlyphOfflineExporter
                         continue;
                     }
 
+                    bool isFrozen = textAnim == "frozen";
                     string activeMode = textMode == "remix"
-                        ? ResolveRemixMode(remixMask, slotSize, c, r, hDrift, vDrift, maxL - minL)
+                        ? ResolveRemixMode(remixMask, slotSize, c, r, hDrift, vDrift, maxL - minL, isFrozen)
                         : textMode;
 
                     int bestGlyph = 0;
@@ -716,38 +720,71 @@ public sealed class GlyphOfflineExporter
                         int stagger = (r * 3) % 8;
                         int shifted = c + stagger + hDrift;
                         int pos = ((shifted % 8) + 8) % 8;
-                        int slotCenterCol = Math.Clamp((shifted / 8) * 8 + 4 - stagger - hDrift, 0, cols - 1);
-                        int refOff = ((r * SubH + 1) * subW + slotCenterCol * SubW + 1) * 3;
-                        float rr = currGraded[refOff], rg = currGraded[refOff + 1], rb = currGraded[refOff + 2];
-                        if (MathF.Max(rr, MathF.Max(rg, rb)) <= 0.08f) { rr = cellR; rg = cellG; rb = cellB; }
 
-                        if (activeMode == "hex_color")
+                        if (isFrozen)
                         {
-                            int r8 = (int)Math.Clamp(MathF.Round(rr * 255f), 0f, 255f);
-                            int g8 = (int)Math.Clamp(MathF.Round(rg * 255f), 0f, 255f);
-                            int b8 = (int)Math.Clamp(MathF.Round(rb * 255f), 0f, 255f);
-                            bestGlyph = pos switch
+                            int slotX = shifted / 8;
+                            uint fh = (uint)(slotX * 374761393 + r * 668265263);
+                            fh = (fh ^ (fh >> 13)) * 1274126177u;
+                            if (activeMode == "hex_color")
                             {
-                                0 => 3,
-                                1 => HexNibbleToGlyph(r8 >> 4),
-                                2 => HexNibbleToGlyph(r8 & 15),
-                                3 => HexNibbleToGlyph(g8 >> 4),
-                                4 => HexNibbleToGlyph(g8 & 15),
-                                5 => HexNibbleToGlyph(b8 >> 4),
-                                6 => HexNibbleToGlyph(b8 & 15),
-                                _ => 0
-                            };
+                                int r8 = (int)(fh & 255);
+                                int g8 = (int)((fh >> 8) & 255);
+                                int b8 = (int)((fh >> 16) & 255);
+                                bestGlyph = pos switch
+                                {
+                                    0 => 3,
+                                    1 => HexNibbleToGlyph(r8 >> 4),
+                                    2 => HexNibbleToGlyph(r8 & 15),
+                                    3 => HexNibbleToGlyph(g8 >> 4),
+                                    4 => HexNibbleToGlyph(g8 & 15),
+                                    5 => HexNibbleToGlyph(b8 >> 4),
+                                    6 => HexNibbleToGlyph(b8 & 15),
+                                    _ => 0
+                                };
+                            }
+                            else
+                            {
+                                int bucket = (int)(fh % 18u);
+                                string word = activeMode == "color_names_ru" ? ColorWordsRu[bucket] : ColorWordsEn[bucket];
+                                bestGlyph = atlas.IndexOf(word[pos]);
+                            }
                         }
                         else
                         {
-                            int bucket = ClassifyColorBucket(rr, rg, rb);
-                            string word = activeMode == "color_names_ru" ? ColorWordsRu[bucket] : ColorWordsEn[bucket];
-                            bestGlyph = atlas.IndexOf(word[pos]);
+                            int slotCenterCol = Math.Clamp((shifted / 8) * 8 + 4 - stagger - hDrift, 0, cols - 1);
+                            int refOff = ((r * SubH + 1) * subW + slotCenterCol * SubW + 1) * 3;
+                            float rr = currGraded[refOff], rg = currGraded[refOff + 1], rb = currGraded[refOff + 2];
+                            if (MathF.Max(rr, MathF.Max(rg, rb)) <= 0.08f) { rr = cellR; rg = cellG; rb = cellB; }
+
+                            if (activeMode == "hex_color")
+                            {
+                                int r8 = (int)Math.Clamp(MathF.Round(rr * 255f), 0f, 255f);
+                                int g8 = (int)Math.Clamp(MathF.Round(rg * 255f), 0f, 255f);
+                                int b8 = (int)Math.Clamp(MathF.Round(rb * 255f), 0f, 255f);
+                                bestGlyph = pos switch
+                                {
+                                    0 => 3,
+                                    1 => HexNibbleToGlyph(r8 >> 4),
+                                    2 => HexNibbleToGlyph(r8 & 15),
+                                    3 => HexNibbleToGlyph(g8 >> 4),
+                                    4 => HexNibbleToGlyph(g8 & 15),
+                                    5 => HexNibbleToGlyph(b8 >> 4),
+                                    6 => HexNibbleToGlyph(b8 & 15),
+                                    _ => 0
+                                };
+                            }
+                            else
+                            {
+                                int bucket = ClassifyColorBucket(rr, rg, rb);
+                                string word = activeMode == "color_names_ru" ? ColorWordsRu[bucket] : ColorWordsEn[bucket];
+                                bestGlyph = atlas.IndexOf(word[pos]);
+                            }
                         }
                     }
                     else if (activeMode == "code_script")
                     {
-                        int bucket = (maxL - minL) > 0.55f ? (18 + (r % 4)) : ClassifyColorBucket(cellR, cellG, cellB);
+                        int bucket = isFrozen ? (r % 22) : ((maxL - minL) > 0.55f ? (18 + (r % 4)) : ClassifyColorBucket(cellR, cellG, cellB));
                         string line = ContextScriptLines[bucket];
                         int idx = ((c + hDrift + r * 5) % line.Length + line.Length) % line.Length;
                         bestGlyph = atlas.IndexOf(line[idx]);
@@ -760,13 +797,30 @@ public sealed class GlyphOfflineExporter
                     }
                     else if (activeMode == "digits")
                     {
-                        float j = jitter[cellId * SubN] * 2.5f;
-                        bestGlyph = DensityDigits[Math.Clamp((int)MathF.Floor((maxL + j) * 10f), 0, 9)];
+                        if (isFrozen)
+                        {
+                            uint fh = (uint)(c * 374761393 + r * 668265263);
+                            fh = (fh ^ (fh >> 13)) * 1274126177u;
+                            bestGlyph = DensityDigits[(int)(fh % 10u)];
+                        }
+                        else
+                        {
+                            float j = jitter[cellId * SubN] * 2.5f;
+                            bestGlyph = DensityDigits[Math.Clamp((int)MathF.Floor((maxL + j) * 10f), 0, 9)];
+                        }
                     }
                     else if (activeMode == "binary")
                     {
-                        float h = (jitter[cellId * SubN] + 0.042f) / 0.084f;
-                        bestGlyph = (maxL * 0.7f + h * 0.55f) > 0.55f ? 16 : 17;
+                        if (isFrozen)
+                        {
+                            uint fh = (uint)(c * 374761393 + r * 668265263);
+                            bestGlyph = ((fh ^ (fh >> 13)) & 1) == 0 ? 16 : 17;
+                        }
+                        else
+                        {
+                            float h = (jitter[cellId * SubN] + 0.042f) / 0.084f;
+                            bestGlyph = (maxL * 0.7f + h * 0.55f) > 0.55f ? 16 : 17;
+                        }
                     }
                     else if (activeMode == "katakana")
                     {
@@ -781,30 +835,43 @@ public sealed class GlyphOfflineExporter
                     }
                     else if (activeMode == "flow")
                     {
-                        float gx = (subL[2] + 2f * subL[5] + subL[8]) - (subL[0] + 2f * subL[3] + subL[6]);
-                        float gy = (subL[6] + 2f * subL[7] + subL[8]) - (subL[0] + 2f * subL[1] + subL[2]);
-                        float gMag = MathF.Sqrt(gx * gx + gy * gy);
-                        float avgL = (subL[0] + subL[1] + subL[2] + subL[3] + subL[4] + subL[5] + subL[6] + subL[7] + subL[8]) / 9f;
-                        float n = (jitter[cellId * SubN] + 0.042f) / 0.084f;
-                        float flowW = textAnim != "static" ? MathF.Sin(r * 0.35f - tSec * 2.4f + MathF.Sin(c * 0.14f) * 2f) : 0f;
-                        if (avgL < 0.13f && gMag < 0.20f)
-                            bestGlyph = n > 0.45f ? 26 : 14;
-                        else if (avgL > 0.76f && gMag < 0.35f)
+                        if (isFrozen)
                         {
-                            bestGlyph = FlowHighGlyphs[Math.Clamp((int)MathF.Floor((avgL - 0.72f) * 16f + n * 1.4f), 0, 4)];
-                        }
-                        else if (gMag > 0.18f)
-                        {
-                            float ang = ((MathF.Atan2(gx, -gy) * (180f / MathF.PI)) % 180f + 180f) % 180f;
-                            if (ang < 22.5f || ang >= 157.5f) bestGlyph = flowW > 0.55f ? 94 : (avgL > 0.48f ? 29 : 13);
-                            else if (ang < 67.5f) bestGlyph = 60;
-                            else if (ang < 112.5f) bestGlyph = 92;
-                            else bestGlyph = 15;
+                            uint fh = (uint)((c / 3) * 374761393 + r * 668265263);
+                            fh = (fh ^ (fh >> 13)) * 1274126177u;
+                            bestGlyph = FrozenFlowGlyphs[(int)(fh % (uint)FrozenFlowGlyphs.Length)];
                         }
                         else
                         {
-                            bestGlyph = avgL > 0.52f ? 11 : (avgL > 0.34f ? (flowW > 0.45f ? 94 : 13) : (n > 0.5f ? 26 : 13));
+                            float gx = (subL[2] + 2f * subL[5] + subL[8]) - (subL[0] + 2f * subL[3] + subL[6]);
+                            float gy = (subL[6] + 2f * subL[7] + subL[8]) - (subL[0] + 2f * subL[1] + subL[2]);
+                            float gMag = MathF.Sqrt(gx * gx + gy * gy);
+                            float avgL = (subL[0] + subL[1] + subL[2] + subL[3] + subL[4] + subL[5] + subL[6] + subL[7] + subL[8]) / 9f;
+                            float n = (jitter[cellId * SubN] + 0.042f) / 0.084f;
+                            float flowW = textAnim != "static" ? MathF.Sin(r * 0.35f - tSec * 2.4f + MathF.Sin(c * 0.14f) * 2f) : 0f;
+                            if (avgL < 0.13f && gMag < 0.20f)
+                                bestGlyph = n > 0.45f ? 26 : 14;
+                            else if (avgL > 0.76f && gMag < 0.35f)
+                                bestGlyph = FlowHighGlyphs[Math.Clamp((int)MathF.Floor((avgL - 0.72f) * 16f + n * 1.4f), 0, 4)];
+                            else if (gMag > 0.18f)
+                            {
+                                float ang = ((MathF.Atan2(gx, -gy) * (180f / MathF.PI)) % 180f + 180f) % 180f;
+                                if (ang < 22.5f || ang >= 157.5f) bestGlyph = flowW > 0.55f ? 94 : (avgL > 0.48f ? 29 : 13);
+                                else if (ang < 67.5f) bestGlyph = 60;
+                                else if (ang < 112.5f) bestGlyph = 92;
+                                else bestGlyph = 15;
+                            }
+                            else
+                            {
+                                bestGlyph = avgL > 0.52f ? 11 : (avgL > 0.34f ? (flowW > 0.45f ? 94 : 13) : (n > 0.5f ? 26 : 13));
+                            }
                         }
+                    }
+                    else if (isFrozen)
+                    {
+                        uint fh = (uint)(c * 374761393 + r * 668265263);
+                        fh = (fh ^ (fh >> 13)) * 1274126177u;
+                        bestGlyph = FrozenDenseGlyphs[(int)(fh % (uint)FrozenDenseGlyphs.Length)];
                     }
                     else
                     {

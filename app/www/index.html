@@ -214,7 +214,8 @@
     live_type: 1,
     scroll: 2,
     rain: 3,
-    pulse: 4
+    pulse: 4,
+    frozen: 5
   };
 
   const state = {
@@ -304,7 +305,7 @@
   uniform int u_textMode;
   uniform int u_remixMask;
   uniform int u_remixSlotSize;
-  uniform int u_textAnim;          // 0=static, 1=live_type, 2=scroll, 3=rain, 4=pulse
+  uniform int u_textAnim;          // 0=static, 1=live_type, 2=scroll, 3=rain, 4=pulse, 5=frozen (immutable!)
   uniform float u_animTime;
   uniform float u_blackCut;
   uniform float u_brightness;
@@ -474,8 +475,8 @@
     int mask = u_remixMask;
     if (mask <= 0) return 0;
 
-    // Keep crisp 3x3 ASCII on sharp contours/faces when ASCII layer is enabled
-    if ((mask & 1) != 0 && edgeSpread > 0.30) {
+    // Keep crisp 3x3 glyphs on sharp contours/faces when layer 0 is enabled (disabled in frozen mode so slots never swap!)
+    if (u_textAnim != 5 && (mask & 1) != 0 && edgeSpread > 0.30) {
       return 0;
     }
 
@@ -541,7 +542,7 @@
           wSum += w;
           sumRgb += c * w;
           float thresh = 0.14 + (hash12(cellTopLeft * 3.1 + vec2(float(bx), float(by))) - 0.5) * 0.14;
-          if (lum > thresh) {
+          if (u_textAnim == 5 || lum > thresh) {
             bits |= (1 << (by * 2 + bx));
           }
         }
@@ -663,12 +664,19 @@
       int stagger = (rowI * 3) % 8;
       int shifted = colI + stagger + hDrift;
       int pos = ((shifted % 8) + 8) % 8;
-      float slotCenterX = (floor(float(shifted) / 8.0) * 8.0 + 4.0 - float(stagger) - float(hDrift));
-      vec2 slotUv = clamp((vec2(slotCenterX, float(rowI) + 0.5)) * invGrid, 0.0, 1.0);
-      vec3 slotRgb = gradePixel(sampleVideo(slotUv));
-      float slotMax = max(slotRgb.r, max(slotRgb.g, slotRgb.b));
-      vec3 refRgb = slotMax > 0.08 ? slotRgb : avgRgb;
-      int bucket = classifyColorBucket(refRgb);
+      int bucket = 0;
+      if (u_textAnim == 5) {
+        // Frozen: permanent word per slot, never changes as video moves
+        int slotX = int(floor(float(shifted) / 8.0));
+        bucket = int(mod(floor(hash12(vec2(float(slotX) * 2.13, float(rowI) * 1.47)) * 18.0), 18.0));
+      } else {
+        float slotCenterX = (floor(float(shifted) / 8.0) * 8.0 + 4.0 - float(stagger) - float(hDrift));
+        vec2 slotUv = clamp((vec2(slotCenterX, float(rowI) + 0.5)) * invGrid, 0.0, 1.0);
+        vec3 slotRgb = gradePixel(sampleVideo(slotUv));
+        float slotMax = max(slotRgb.r, max(slotRgb.g, slotRgb.b));
+        vec3 refRgb = slotMax > 0.08 ? slotRgb : avgRgb;
+        bucket = classifyColorBucket(refRgb);
+      }
       int texRow = (activeMode == 2 ? 18 : 0) + bucket;
       int glyph = int(floor(texelFetch(u_colorWords, ivec2(pos, texRow), 0).r * 255.0 + 0.5));
       outCell = vec4(float(glyph) / 255.0, avgRgb);
@@ -680,15 +688,23 @@
       int stagger = (rowI * 3) % 8;
       int shifted = colI + stagger + hDrift;
       int pos = ((shifted % 8) + 8) % 8;
-      float slotCenterX = (floor(float(shifted) / 8.0) * 8.0 + 4.0 - float(stagger) - float(hDrift));
-      vec2 slotUv = clamp((vec2(slotCenterX, float(rowI) + 0.5)) * invGrid, 0.0, 1.0);
-      vec3 slotRgb = gradePixel(sampleVideo(slotUv));
-      float slotMax = max(slotRgb.r, max(slotRgb.g, slotRgb.b));
-      vec3 refRgb = slotMax > 0.08 ? slotRgb : avgRgb;
-
-      int r8 = int(clamp(floor(refRgb.r * 255.0 + 0.5), 0.0, 255.0));
-      int g8 = int(clamp(floor(refRgb.g * 255.0 + 0.5), 0.0, 255.0));
-      int b8 = int(clamp(floor(refRgb.b * 255.0 + 0.5), 0.0, 255.0));
+      int r8, g8, b8;
+      if (u_textAnim == 5) {
+        // Frozen: fixed immutable hex codes per slot
+        int slotX = int(floor(float(shifted) / 8.0));
+        r8 = int(floor(hash12(vec2(float(slotX) * 1.71, float(rowI) * 3.11)) * 256.0));
+        g8 = int(floor(hash12(vec2(float(slotX) * 4.37, float(rowI) * 2.29)) * 256.0));
+        b8 = int(floor(hash12(vec2(float(slotX) * 7.13, float(rowI) * 5.03)) * 256.0));
+      } else {
+        float slotCenterX = (floor(float(shifted) / 8.0) * 8.0 + 4.0 - float(stagger) - float(hDrift));
+        vec2 slotUv = clamp((vec2(slotCenterX, float(rowI) + 0.5)) * invGrid, 0.0, 1.0);
+        vec3 slotRgb = gradePixel(sampleVideo(slotUv));
+        float slotMax = max(slotRgb.r, max(slotRgb.g, slotRgb.b));
+        vec3 refRgb = slotMax > 0.08 ? slotRgb : avgRgb;
+        r8 = int(clamp(floor(refRgb.r * 255.0 + 0.5), 0.0, 255.0));
+        g8 = int(clamp(floor(refRgb.g * 255.0 + 0.5), 0.0, 255.0));
+        b8 = int(clamp(floor(refRgb.b * 255.0 + 0.5), 0.0, 255.0));
+      }
 
       int glyph = 0;
       if (pos == 0)      glyph = 3; // '#'
@@ -705,33 +721,39 @@
     }
 
     // --- MODE 4: DYNAMIC CONTEXT-AWARE LIVE SCRIPT! ---
-    // Reacts directly to THIS region's color (RED/BLUE/GOLD/CYAN/WHITE/SHADOW) AND motion/edges!
     if (activeMode == 4) {
+      if (u_textAnim == 5) {
+        // Frozen: completely fixed code wall, never changes line or character, only illuminated by video!
+        int scriptRow = ((rowI % 22) + 22) % 22;
+        int rowShift = int(floor(hash12(vec2(float(rowI), 4.19)) * 64.0));
+        int tx = ((colI + rowShift) % 256 + 256) % 256;
+        int glyph = int(floor(texelFetch(u_scriptTex, ivec2(tx, scriptRow), 0).r * 255.0 + 0.5));
+        outCell = vec4(float(glyph) / 255.0, avgRgb);
+        return;
+      }
+
       int spanW = 16;
       int stagger = (rowI * 5) % spanW;
       int shifted = colI + stagger + hDrift;
       int slotIdx = int(floor(float(shifted) / float(spanW)));
       int inSpan = ((shifted % spanW) + spanW) % spanW;
 
-      // Sample slot center color so an entire code phrase matches that region's real color
       float slotCenterX = (float(slotIdx) * float(spanW) + 8.0 - float(stagger) - float(hDrift));
       vec2 slotUv = clamp(vec2(slotCenterX, float(rowI) + 0.5) * invGrid, 0.0, 1.0);
       vec3 slotRgb = gradePixel(sampleVideo(slotUv));
       float slotMax = max(slotRgb.r, max(slotRgb.g, slotRgb.b));
       vec3 refRgb = slotMax > 0.08 ? slotRgb : avgRgb;
 
-      int scriptRow = classifyColorBucket(refRgb); // 0..17 color-specific code!
-      // On active motion or high-contrast contour, switch dynamically to motion/edge shader code (rows 18..21)!
+      int scriptRow = classifyColorBucket(refRgb);
       if (motionAmt > 0.24 || (maxL - minL) > 0.55) {
         scriptRow = 18 + (((rowI + slotIdx) % 4 + 4) % 4);
       }
 
-      // Live typing cursor effect when u_textAnim == 1 (live_type)!
       if (u_textAnim == 1) {
         float slotPhase = hash12(vec2(float(slotIdx), float(rowI))) * 16.0;
         int typeHead = int(mod(floor(u_animTime * 9.0 + slotPhase), 20.0));
         if (inSpan == typeHead && typeHead < spanW) {
-          outCell = vec4(164.0 / 255.0, min(vec3(1.0), avgRgb * 1.35)); // '█' live cursor!
+          outCell = vec4(164.0 / 255.0, min(vec3(1.0), avgRgb * 1.35));
           return;
         }
       }
@@ -755,6 +777,11 @@
     // --- MODE 6: DIGITS (0-9) ---
     if (activeMode == 6) {
       const int DIGS[10] = int[10](17, 23, 18, 19, 21, 20, 22, 25, 16, 24);
+      if (u_textAnim == 5) {
+        int idx = int(mod(floor(hash12(cellTopLeft * 1.31) * 10.0), 10.0));
+        outCell = vec4(float(DIGS[idx]) / 255.0, avgRgb);
+        return;
+      }
       float tick = 0.0;
       if (u_textAnim == 1) tick = floor(u_animTime * 4.0) * 0.07;
       else if (u_textAnim == 2) tick = float(hDrift) * 0.11;
@@ -768,6 +795,11 @@
 
     // --- MODE 7: BINARY (0 / 1) ---
     if (activeMode == 7) {
+      if (u_textAnim == 5) {
+        int glyph = hash12(cellTopLeft * 1.73) > 0.5 ? 16 : 17;
+        outCell = vec4(float(glyph) / 255.0, avgRgb);
+        return;
+      }
       float tick = 0.0;
       if (u_textAnim == 1) tick = floor(u_animTime * 5.0) * 0.17;
       else if (u_textAnim == 2) tick = float(hDrift) * 0.13;
@@ -781,18 +813,21 @@
 
     // --- MODE 10: MATRIX KATAKANA (ｱｲｳｴｵ...) ---
     if (activeMode == 10) {
+      if (u_textAnim == 5) {
+        int kIdx = int(mod(floor(hash12(cellTopLeft * 1.13) * 56.0), 56.0));
+        outCell = vec4(float(165 + kIdx) / 255.0, avgRgb);
+        return;
+      }
       float seedX = float(colI + (u_textAnim == 2 ? hDrift : 0));
       float seedY = float(rowI + (u_textAnim == 3 ? vDrift : 0));
       float mut = 0.0;
       if (u_textAnim == 1) {
-        // Authentic Matrix: individual Katakana glyphs randomly flip at staggered intervals
         float rate = 1.5 + hash12(cellTopLeft * 0.73) * 4.5;
         mut = floor(u_animTime * rate) * 0.37;
       } else if (u_textAnim == 4 && motionAmt > 0.12) {
         mut = floor(u_animTime * 9.0) * 0.41;
       }
       float h = hash12(vec2(seedX * 1.13 + mut, seedY * 0.89 + mut * 0.7));
-      // Modulate Katakana glyph index subtly with brightness + hash
       int kIdx = int(mod(floor(h * 56.0 + maxL * 12.0), 56.0));
       int glyph = 165 + kIdx;
       outCell = vec4(float(glyph) / 255.0, avgRgb);
@@ -801,6 +836,11 @@
 
     // --- MODE 11: CYBER / MATH / GEOMETRIC GLYPHS (∆∇∑∞○●◎◇◆▲▼┼╬╱╲) ---
     if (activeMode == 11) {
+      if (u_textAnim == 5) {
+        int cIdx = int(mod(floor(hash12(cellTopLeft * 1.51) * 32.0), 32.0));
+        outCell = vec4(float(221 + cIdx) / 255.0, avgRgb);
+        return;
+      }
       float mut = 0.0;
       if (u_textAnim == 1) mut = floor(u_animTime * 3.0 + hash12(cellTopLeft) * 8.0) * 0.29;
       else if (u_textAnim == 2) mut = float(hDrift) * 0.11;
@@ -814,8 +854,14 @@
     }
 
     // --- MODE 13: GRADIENT FLOW STROKES (- / | \ ~ = + * # % @ : .) ---
-    // Strokes align along local contour tangents (Sobel gradient) + shimmer on highlights!
     if (activeMode == 13) {
+      if (u_textAnim == 5) {
+        // Frozen engraved directional stroke pattern per cell
+        const int FCHAR[8] = int[8](13, 29, 15, 60, 92, 94, 11, 3); // - = / \ | ~ + #
+        int fi = int(mod(floor(hash12(vec2(floor(cellTopLeft.x / 3.0), cellTopLeft.y) * 1.43) * 8.0), 8.0));
+        outCell = vec4(float(FCHAR[fi]) / 255.0, avgRgb);
+        return;
+      }
       // 3x3 Sobel gradient on sub-cell luminance sl[0..8]
       float gx = (sl[2] + 2.0 * sl[5] + sl[8]) - (sl[0] + 2.0 * sl[3] + sl[6]);
       float gy = (sl[6] + 2.0 * sl[7] + sl[8]) - (sl[0] + 2.0 * sl[1] + sl[2]);
@@ -855,7 +901,14 @@
       return;
     }
 
-    // --- MODE 0 & 8: 3x3 SHAPE-MATCHED ASCII & MOSAIC ---
+    // --- MODE 0 & 8: 3x3 SHAPE-MATCHED GLYPHS & MOSAIC ---
+    if (u_textAnim == 5) {
+      // Frozen: fixed immutable glyph per (col, row), never morphs with brightness or motion!
+      const int DENSE[16] = int[16](24, 34, 50, 51, 36, 55, 45, 3, 5, 6, 32, 4, 25, 40, 43, 56); // 8 B R S D W M # % & @ $ 9 H K X
+      int di = int(mod(floor(hash12(cellTopLeft * 1.91) * 16.0), 16.0));
+      outCell = vec4(float(DENSE[di]) / 255.0, avgRgb);
+      return;
+    }
     float safeMax = max(maxL, 1e-5);
     float vec9[9];
     float xNorm2 = 0.0;

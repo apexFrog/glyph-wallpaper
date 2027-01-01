@@ -92,7 +92,7 @@
   .mode-btn .m-ex { font-size: 10.5px; color: var(--muted); font-family: Consolas, "MS Gothic", monospace; }
   .mode-btn.active { border-color: var(--accent); background: rgba(47,129,247,0.20); }
   .mode-btn.active .m-ex { color: #79c0ff; }
-  .anim-pills { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+  .anim-pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
   .anim-btn {
     padding: 6px 6px; border-radius: 6px; font-size: 11.5px; text-align: center;
     background: var(--input); border: 1px solid var(--border); color: var(--muted); cursor: pointer;
@@ -403,6 +403,10 @@
 (() => {
   const BUILTIN_PRESETS = [
     {
+      name: "Неподвижный текст (Заморозка)",
+      vals: { theme: "natural", textMode: "code_script", textAnim: "frozen", animSpeed: 1.0, fontSize: 12, clarity: 0.70, cellBg: 0.16, mediaUnderlay: 0.18, lightWave: 0.0, particles: 0.0, blackCut: 0.04, brightness: 1.05, gamma: 0.95, saturation: 1.18, contrast: 1.10, glow: 0.10, matrixRain: 0.0, scanlines: 0.0, chromatic: 0.0, showHud: "none" }
+    },
+    {
       name: "Арт-гравюра (Штрихи + Оригинал + Волны)",
       vals: { theme: "natural", textMode: "flow", textAnim: "live_type", animSpeed: 1.0, fontSize: 12, clarity: 0.85, cellBg: 0.00, mediaUnderlay: 0.48, lightWave: 0.65, particles: 0.55, blackCut: 0.03, brightness: 1.05, gamma: 0.95, saturation: 1.18, contrast: 1.10, glow: 0.22, matrixRain: 0.0, scanlines: 0.0, chromatic: 0.0, showHud: "none" }
     },
@@ -480,11 +484,12 @@
   ];
 
   const ANIM_MODES = [
-    { id: "static",    label: "Статика",       tip: "Текст неподвижен, меняются только цвета и контекст от видео" },
-    { id: "live_type", label: "Живая печать",  tip: "Строки и токены плавно обновляются / перепечатываются с курсором" },
-    { id: "scroll",    label: "Бегущая строка",tip: "Плавное горизонтальное движение текста и кода" },
-    { id: "rain",      label: "Падение (Матрица)", tip: "Вертикальное падение колонок сверху вниз" },
-    { id: "pulse",     label: "На движение",   tip: "Статично на покое, переписывается на движении и склейках видео" }
+    { id: "frozen",    label: "Заморозка (не меняется)", tip: "Ни один символ, слово или строка вообще не меняются — видео только подсвечивает неподвижную сетку текстом и цветом" },
+    { id: "static",    label: "Статика",                 tip: "Текст стоит на месте, меняются только контуры и контекст от видео" },
+    { id: "live_type", label: "Живая печать",            tip: "Строки и токены плавно обновляются / перепечатываются с курсором" },
+    { id: "scroll",    label: "Бегущая строка",          tip: "Плавное горизонтальное движение текста и кода" },
+    { id: "rain",      label: "Падение (Матрица)",       tip: "Вертикальное падение колонок сверху вниз" },
+    { id: "pulse",     label: "На движение",             tip: "Статично на покое, переписывается на движении и склейках видео" }
   ];
 
   const THEMES = [
