@@ -1,0 +1,1701 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>GlyphWallpaper</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #000;
+    user-select: none; -webkit-user-select: none;
+  }
+  canvas {
+    display: block; width: 100vw; height: 100vh;
+    background: #000;
+  }
+  #idle {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px;
+    background: #000; color: #58a6ff; font-family: Consolas, monospace;
+    text-align: center; pointer-events: none;
+  }
+  #idle pre {
+    margin: 0; font-size: 13px; line-height: 1.15; color: #39d353;
+    text-shadow: 0 0 12px rgba(57,211,83,0.35);
+  }
+  #idle .sub { font-size: 13px; color: #8b949e; }
+  video { display: none; }
+
+  /* Optional Live Code HUD Terminal */
+  #hud {
+    position: fixed;
+    display: none;
+    background: rgba(13, 17, 23, 0.84);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    border-radius: 12px;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.65);
+    font-family: Consolas, "Cascadia Mono", monospace;
+    color: #c9d1d9;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 10;
+  }
+  #hud.pos-corner {
+    right: 28px; bottom: 72px; width: 470px;
+  }
+  #hud.pos-bottom {
+    left: 50%; transform: translateX(-50%);
+    bottom: 66px; width: min(740px, 86vw);
+  }
+  #hud .hud-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 13px;
+    background: rgba(255, 255, 255, 0.04);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 12px;
+  }
+  #hud .dots { display: flex; gap: 6px; align-items: center; }
+  #hud .dots i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+  #hud .hud-title { color: #8b949e; font-weight: 600; }
+  #hud .hud-meta { color: #3fb950; font-size: 11px; display: flex; align-items: center; gap: 6px; }
+  #hud .hud-swatch {
+    display: inline-block; width: 10px; height: 10px; border-radius: 3px;
+    border: 1px solid rgba(255,255,255,0.35);
+  }
+  #hud .hud-body {
+    padding: 10px 14px 12px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    white-space: pre;
+    overflow: hidden;
+  }
+  #hud .ln { color: #484f58; display: inline-block; width: 26px; text-align: right; margin-right: 12px; }
+  #hud .kw { color: #ff7b72; }
+  #hud .fn { color: #d2a8ff; }
+  #hud .str { color: #a5d6ff; }
+  #hud .num { color: #79c0ff; }
+  #hud .cm { color: #6e7681; }
+  #hud .hl { background: rgba(56, 139, 253, 0.14); display: block; border-radius: 4px; margin: 0 -6px; padding: 0 6px; }
+  #hud .cur {
+    display: inline-block; width: 7px; height: 13px; background: #58a6ff;
+    vertical-align: -2px; margin-left: 2px;
+    animation: blink 0.85s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<video id="vid" playsinline muted loop crossorigin="anonymous" preload="auto"></video>
+<img id="img" crossorigin="anonymous" style="display:none" alt="" />
+
+<div id="hud">
+  <div class="hud-bar">
+    <div class="dots">
+      <i style="background:#ff5f56"></i>
+      <i style="background:#ffbd2e"></i>
+      <i style="background:#27c93f"></i>
+    </div>
+    <div class="hud-title" id="hudTitle">live_glyph_shader.py</div>
+    <div class="hud-meta"><span class="hud-swatch" id="hudSwatch"></span><span id="hudFps">30.0 fps</span></div>
+  </div>
+  <div class="hud-body" id="hudBody"></div>
+</div>
+
+<div id="idle">
+<pre>
+   ██████╗ ██╗  ██╗   ██╗██████╗ ██╗  ██╗
+  ██╔════╝ ██║  ╚██╗ ██╔╝██╔══██╗██║  ██║
+  ██║  ███╗██║   ╚████╔╝ ██████╔╝███████║
+  ██║   ██║██║    ╚██╔╝  ██╔═══╝ ██╔══██║
+  ╚██████╔╝███████╗██║   ██║     ██║  ██║
+   ╚═════╝ ╚══════╝╚═╝   ╚═╝     ╚═╝  ╚═╝
+</pre>
+<div class="sub">GlyphWallpaper — выберите видео или фото в настройках (иконка в трее → Настройки)</div>
+</div>
+
+<script>
+(() => {
+  // Extended 253-glyph table (fits in uint8 0..255!):
+  //   0..94   (95): ASCII 32..126
+  //  95..160  (66): Cyrillic А-Я, а-я, Ё, ё
+  // 161..164   (4): Shade blocks ░▒▓█
+  // 165..220  (56): Authentic half-width Matrix Katakana (rendered via MS Gothic)
+  // 221..252  (32): Cyber / Math / Geometric glyphs (rendered via MS Gothic)
+  const ASCII_STR = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join("");
+  const CYR_STR = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя";
+  const BLOCK_STR = "░▒▓█";
+  const KATA_STR = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝｦｧｨｩｪｫｬｭｮｯｰ";
+  const CYBER_STR = "∆∇∑∏∫√∞≈≠≡≤≥±×÷•◦○●◎◇◆■□▲▼◄►┼╬╱╲";
+
+  const CHAR_LIST = ASCII_STR + CYR_STR + BLOCK_STR + KATA_STR + CYBER_STR;
+  const CHAR_TOTAL = CHAR_LIST.length; // 253
+  const KATA_START = 165;
+  const KATA_COUNT = KATA_STR.length; // 56
+  const CYBER_START = KATA_START + KATA_COUNT; // 221
+  const CYBER_COUNT = CYBER_STR.length; // 32
+
+  const CHAR_INDEX = new Map();
+  for (let i = 0; i < CHAR_TOTAL; i++) CHAR_INDEX.set(CHAR_LIST[i], i);
+
+  function charToIdx(ch) {
+    const idx = CHAR_INDEX.get(ch);
+    if (idx !== undefined) return idx;
+    const up = CHAR_INDEX.get(ch.toUpperCase());
+    if (up !== undefined) return up;
+    return 0;
+  }
+
+  const COLOR_WORDS_EN = [
+    "RED     ", "CRIMSON ", "ORANGE  ", "GOLD    ", "YELLOW  ", "LIME    ",
+    "GREEN   ", "MINT    ", "CYAN    ", "AZURE   ", "BLUE    ", "INDIGO  ",
+    "VIOLET  ", "MAGENTA ", "PINK    ", "WHITE   ", "SILVER  ", "SHADOW  "
+  ];
+
+  const COLOR_WORDS_RU = [
+    "КРАСНЫЙ ", "АЛЫЙ    ", "ОРАНЖ   ", "ЗОЛОТО  ", "ЖЁЛТЫЙ  ", "ЛАЙМ    ",
+    "ЗЕЛЁНЫЙ ", "МЯТА    ", "ЦИАН    ", "ГОЛУБОЙ ", "СИНИЙ   ", "ИНДИГО  ",
+    "ФИОЛЕТ  ", "ПУРПУР  ", "РОЗОВЫЙ ", "БЕЛЫЙ   ", "СЕРЫЙ   ", "ТЕНЬ    "
+  ];
+
+  // Dynamic context-aware code lines: one rich code script per semantic color bucket (0..17) + 4 motion/edge lines (18..21)!
+  const CONTEXT_SCRIPT_LINES = [
+    /* 0  RED     */ "ink = set_color(RED);  draw(r=255, sat=1.4);  emit(\"RED\");  paint(RED, alpha);  grade_red(uv);  ",
+    /* 1  CRIMSON */ "crimson = grade(CRIMSON);  fill(\"crimson\", 0.72);  shadow_red(rgb);  ink(CRIMSON);  tone_dark(); ",
+    /* 2  ORANGE  */ "warm = mix(RED, GOLD);  emit(ORANGE);  glow(ORANGE, 0.85);  set_ink(\"orange\");  ember(uv, t);  ",
+    /* 3  GOLD    */ "amber = grade(GOLD);  spark(GOLD, 0.92);  set_ink(GOLD);  bloom(\"gold\", 1.2);  sun_ray(x, y);  ",
+    /* 4  YELLOW  */ "luma = boost(YELLOW);  flash(YELLOW);  beam(255, 224, 48);  ink(\"yellow\");  bright_key(0.95);  ",
+    /* 5  LIME    */ "neon = pulse(LIME);  matrix.emit(LIME);  glow(LIME, 0.90);  set_ink(\"lime\");  phosphor(uv);   ",
+    /* 6  GREEN   */ "leaf = render(GREEN);  moss(GREEN, uv);  scan(0, 220, 88);  fill(GREEN);  bio_channel(g=230);  ",
+    /* 7  MINT    */ "cool = blend(MINT);  stream(MINT, t);  aura(MINT, 0.82);  ink(\"mint\");  vapor(x, y, dt);      ",
+    /* 8  CYAN    */ "cyber = emit(CYAN);  laser(0, 240, 255);  glow(CYAN);  shader(CYAN, 0.95);  holo_scan(uv);     ",
+    /* 9  AZURE   */ "sky = project(AZURE);  horizon(AZURE);  wave(AZURE, t);  fill(\"azure\");  atmosphere(y, 0.8);   ",
+    /* 10 BLUE    */ "deep = grade(BLUE);  ocean(BLUE, uv);  set_color(BLUE);  ink(\"blue\");  cobalt_pass(b=255);     ",
+    /* 11 INDIGO  */ "night = shade(INDIGO);  depth(INDIGO);  void(INDIGO, z);  tone(\"indigo\");  midnight(0.45);     ",
+    /* 12 VIOLET  */ "synth = shift(VIOLET);  neon(VIOLET);  pulse(VIOLET);  ink(\"violet\");  ultraviolet(uv, t);    ",
+    /* 13 MAGENTA */ "hot = bloom(MAGENTA);  cyber(MAGENTA);  spark(255, 30, 175);  emit(MAGENTA);  synthwave(rgb);  ",
+    /* 14 PINK    */ "soft = tint(PINK);  petal(PINK, uv);  glow(PINK, 0.88);  set_ink(\"pink\");  pastel(r, g, b);  ",
+    /* 15 WHITE   */ "peak = highlight(WHITE);  flash(255, 255, 255);  bloom(WHITE);  max_luma(1.0);  expose(uv);    ",
+    /* 16 SILVER  */ "chrome = reflect(SILVER);  steel(SILVER);  edge(0.65);  tone(\"silver\");  specular(n, v);      ",
+    /* 17 SHADOW  */ "if (luma < BLACK_CUT) return 0;  dark = crush(SHADOW);  fade(0.18);  ink_low(rgb);  dim(0.2);  ",
+    /* 18 MOTION0 */ "if (motion > 0.12) redraw(cell);  delta = abs(curr - prev);  edge_detect(dx, dy);  track(uv);  ",
+    /* 19 MOTION1 */ "// SCENE_DELTA: warp(uv, v);  blur_fine(1.4);  sharpen(1.5);  contour_lock(x, y);  emit();     ",
+    /* 20 MOTION2 */ "vec3 df = curr - prev;  if (is_cut(df)) reset_glyphs();  sync_frame(t);  clarity_boost(0.8);   ",
+    /* 21 MOTION3 */ "contour(x, y, grad);  boost_edge(1.65);  emit_glyph(best_idx, rgb);  smooth_color(frame);      "
+  ];
+
+  const THEME_MAP = {
+    natural: 0, vivid: 1, poster: 2, matrix: 3,
+    cyberpunk: 4, amber: 5, crimson: 6, mono: 7
+  };
+
+  const TEXT_MODE_MAP = {
+    shape: 0,
+    color_names: 1,
+    color_names_ru: 2,
+    hex_color: 3,
+    code_script: 4,
+    custom_text: 5,
+    digits: 6,
+    binary: 7,
+    mosaic: 8,
+    remix: 9,
+    katakana: 10,
+    cyber: 11,
+    braille: 12,
+    flow: 13
+  };
+
+  const TEXT_ANIM_MAP = {
+    static: 0,
+    live_type: 1,
+    scroll: 2,
+    rain: 3,
+    pulse: 4
+  };
+
+  const state = {
+    videoUrl: "",
+    isImage: false,
+    paused: false,
+    textMode: "shape",
+    remixMask: 1 | 2 | 4 | 16,
+    remixSlotSize: 8,
+    textAnim: "live_type",
+    animSpeed: 1.0,
+    customText: "shadow light pulse matrix cyber flow neon drift",
+    fontFamily: "Consolas",
+    fontBold: true,
+    cellBg: 0.12,
+    textScroll: 0.0,
+    theme: "natural",
+    fit: "cover",
+    fontSize: 13,
+    blackCut: 0.04,
+    brightness: 1.0,
+    gamma: 0.96,
+    saturation: 1.10,
+    contrast: 1.08,
+    clarity: 0.75,
+    edgeBoost: 1.55,
+    hysteresis: 0.055,
+    mediaUnderlay: 0.0,
+    lightWave: 0.0,
+    particles: 0.0,
+    glow: 0.0,
+    matrixRain: 0.0,
+    scanlines: 0.0,
+    chromatic: 0.0,
+    invert: false,
+    flipH: false,
+    showHud: "none",
+    playbackSpeed: 1.0,
+    muted: true,
+    targetFps: 30
+  };
+
+  const canvas = document.getElementById("gl");
+  const vid = document.getElementById("vid");
+  const imgEl = document.getElementById("img");
+  const idleEl = document.getElementById("idle");
+  const hudEl = document.getElementById("hud");
+  const hudTitleEl = document.getElementById("hudTitle");
+  const hudFpsEl = document.getElementById("hudFps");
+  const hudSwatchEl = document.getElementById("hudSwatch");
+  const hudBodyEl = document.getElementById("hudBody");
+
+  const gl = canvas.getContext("webgl2", {
+    alpha: false, antialias: false, depth: false, stencil: false,
+    powerPreference: "high-performance", preserveDrawingBuffer: true
+  });
+
+  if (!gl) {
+    idleEl.querySelector(".sub").textContent = "WebGL2 недоступен на этом устройстве.";
+    return;
+  }
+
+  const VERT_SRC = `#version 300 es
+  const vec2 POS[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+  out vec2 v_uv;
+  void main() {
+    vec2 p = POS[gl_VertexID];
+    v_uv = p * 0.5 + 0.5;
+    gl_Position = vec4(p, 0.0, 1.0);
+  }`;
+
+  // Pass 1: 3x3 Clarity + Context-Aware Dynamic Script + Katakana + Cyber + Braille + Remix
+  const MATCH_FRAG_SRC = `#version 300 es
+  precision highp float;
+  precision highp sampler2D;
+
+  uniform sampler2D u_video;
+  uniform sampler2D u_glyphVecs;   // 95 x 3 RGBA8
+  uniform sampler2D u_prevCells;   // cols x rows RGBA8
+  uniform sampler2D u_colorWords;  // 8 x 36 RGBA8 (0..17 EN, 18..35 RU)
+  uniform sampler2D u_scriptTex;   // 256 x 40 RGBA8 (0..17 color scripts, 18..21 motion scripts, 22..37 custom words)
+  uniform vec2 u_grid;
+  uniform vec2 u_videoSize;
+  uniform vec2 u_screenSize;
+  uniform int u_fitContain;
+  uniform int u_theme;
+  uniform int u_textMode;
+  uniform int u_remixMask;
+  uniform int u_remixSlotSize;
+  uniform int u_textAnim;          // 0=static, 1=live_type, 2=scroll, 3=rain, 4=pulse
+  uniform float u_animTime;
+  uniform float u_blackCut;
+  uniform float u_brightness;
+  uniform float u_gamma;
+  uniform float u_saturation;
+  uniform float u_contrast;
+  uniform float u_clarity;
+  uniform float u_edgeBoost;
+  uniform float u_hysteresis;
+  uniform float u_lightWave;
+  uniform float u_hasPrev;
+  uniform int u_invert;
+  uniform int u_flipH;
+
+  in vec2 v_uv;
+  out vec4 outCell;
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  vec3 sampleVideo(vec2 uv) {
+    vec2 su = u_flipH == 1 ? vec2(1.0 - uv.x, uv.y) : uv;
+    float va = u_videoSize.x / max(1.0, u_videoSize.y);
+    float sa = u_screenSize.x / max(1.0, u_screenSize.y);
+    vec2 vuv = su;
+    if (u_fitContain == 0) {
+      if (va > sa) {
+        float sc = sa / va;
+        vuv.x = (su.x - 0.5) * sc + 0.5;
+      } else {
+        float sc = va / sa;
+        vuv.y = (su.y - 0.5) * sc + 0.5;
+      }
+    } else {
+      if (va > sa) {
+        float sc = va / sa;
+        vuv.y = (su.y - 0.5) * sc + 0.5;
+      } else {
+        float sc = sa / va;
+        vuv.x = (su.x - 0.5) * sc + 0.5;
+      }
+      if (vuv.x < 0.0 || vuv.x > 1.0 || vuv.y < 0.0 || vuv.y > 1.0)
+        return vec3(0.0);
+    }
+    vec3 c = texture(u_video, vuv).rgb;
+    if (u_invert == 1) c = vec3(1.0) - c;
+    return c;
+  }
+
+  float chromaLuma(vec3 c) {
+    float rec = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    float mx = max(c.r, max(c.g, c.b));
+    return 0.72 * mx + 0.28 * rec;
+  }
+
+  vec3 gradePixel(vec3 rgb) {
+    rgb = clamp(rgb * u_brightness, 0.0, 1.0);
+    float lumaRec = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    float maxRgb = max(rgb.r, max(rgb.g, rgb.b));
+    float luma = 0.72 * maxRgb + 0.28 * lumaRec;
+
+    float bc = u_blackCut;
+    float sat = u_saturation;
+    float con = u_contrast;
+    float gam = u_gamma;
+
+    if (u_theme == 1) {
+      sat = max(sat, 1.38);
+      con = max(con, 1.15);
+    } else if (u_theme == 2) {
+      bc = max(bc, 0.11);
+      sat = max(sat, 1.58);
+      con = max(con, 1.26);
+    }
+
+    if (bc > 0.0) {
+      float sc = clamp((luma - bc) / max(1e-5, 1.0 - bc), 0.0, 1.0);
+      float fac = luma > 1e-5 ? sc / luma : 0.0;
+      rgb *= fac;
+      luma = sc;
+    }
+    if (luma <= 1e-4) return vec3(0.0);
+
+    rgb = pow(clamp(rgb, 0.0, 1.0), vec3(gam));
+    rgb = clamp((rgb - 0.5) * con + 0.5, 0.0, 1.0);
+
+    lumaRec = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    maxRgb = max(rgb.r, max(rgb.g, rgb.b));
+    luma = 0.72 * maxRgb + 0.28 * lumaRec;
+
+    if (u_theme <= 2) {
+      rgb = vec3(lumaRec) + (rgb - vec3(lumaRec)) * sat;
+      if (u_theme == 2) {
+        float mc = max(rgb.r, max(rgb.g, rgb.b));
+        if (mc > 0.25) {
+          float boost = clamp(0.96 / max(mc, 0.35), 1.0, 1.18);
+          rgb *= boost;
+        }
+      }
+      return clamp(rgb, 0.0, 1.0);
+    }
+    if (u_theme == 3) {
+      return clamp(vec3(pow(luma, 2.6) * 0.72, pow(luma, 0.80) * 1.05, pow(luma, 2.4) * 0.55), 0.0, 1.0);
+    }
+    if (u_theme == 4) {
+      float warmth = clamp((rgb.r - rgb.b) * 0.8 + 0.5, 0.0, 1.0);
+      vec3 c = mix(vec3(0.05, 0.95, 1.0), vec3(1.0, 0.12, 0.68), warmth);
+      float gl = pow(luma, 0.85);
+      float hi = pow(luma, 3.0) * 0.45;
+      return clamp(c * gl + vec3(hi), 0.0, 1.0);
+    }
+    if (u_theme == 5) {
+      return clamp(vec3(pow(luma, 0.78) * 1.08, pow(luma, 1.15) * 0.76, pow(luma, 2.5) * 0.20), 0.0, 1.0);
+    }
+    if (u_theme == 6) {
+      return clamp(vec3(pow(luma, 0.72) * 1.12, pow(luma, 2.8) * 0.90, pow(luma, 2.6) * 0.92), 0.0, 1.0);
+    }
+    return vec3(clamp(pow(luma, 0.92), 0.0, 1.0));
+  }
+
+  int classifyColorBucket(vec3 c) {
+    float mx = max(c.r, max(c.g, c.b));
+    float mn = min(c.r, min(c.g, c.b));
+    float d = mx - mn;
+    float sat = mx > 1e-4 ? d / mx : 0.0;
+
+    if (sat < 0.16) {
+      if (mx > 0.72) return 15;
+      if (mx > 0.34) return 16;
+      return 17;
+    }
+
+    float h = 0.0;
+    if (d > 1e-5) {
+      if (mx == c.r)      h = mod((c.g - c.b) / d, 6.0);
+      else if (mx == c.g) h = (c.b - c.r) / d + 2.0;
+      else                h = (c.r - c.g) / d + 4.0;
+      h *= 60.0;
+      if (h < 0.0) h += 360.0;
+    }
+
+    if (h < 14.0 || h >= 346.0) return mx < 0.55 ? 1 : 0;
+    if (h < 34.0)  return 2;
+    if (h < 50.0)  return 3;
+    if (h < 68.0)  return 4;
+    if (h < 96.0)  return 5;
+    if (h < 148.0) return 6;
+    if (h < 172.0) return 7;
+    if (h < 196.0) return 8;
+    if (h < 220.0) return 9;
+    if (h < 252.0) return 10;
+    if (h < 274.0) return 11;
+    if (h < 296.0) return 12;
+    if (h < 322.0) return 13;
+    return 14;
+  }
+
+  int hexNibbleToGlyph(int n) {
+    return n < 10 ? (16 + n) : (33 + (n - 10));
+  }
+
+  // Resolve 11-bit Remix mask to concrete mode (0..13) — zero dynamic array writes!
+  int resolveRemixLayer(int colI, int rowI, int hDrift, int vDrift, float edgeSpread, float motionAmt) {
+    int mask = u_remixMask;
+    if (mask <= 0) return 0;
+
+    // Keep crisp 3x3 ASCII on sharp contours/faces when ASCII layer is enabled
+    if ((mask & 1) != 0 && edgeSpread > 0.30) {
+      return 0;
+    }
+
+    int count = 0;
+    for (int b = 0; b < 11; b++) {
+      if ((mask & (1 << b)) != 0) count++;
+    }
+    if (count <= 0) return 0;
+
+    int slotW = max(4, u_remixSlotSize);
+    int stagger = (rowI * 3) % slotW;
+    int shiftedX = colI + stagger + hDrift;
+    int shiftedY = rowI + vDrift;
+    int slotX = int(floor(float(shiftedX) / float(slotW)));
+
+    float animSeed = 0.0;
+    if (u_textAnim == 1) animSeed = floor(u_animTime * 0.45) * 0.17;
+    else if (u_textAnim == 4 && motionAmt > 0.14) animSeed = floor(u_animTime * 2.5) * 0.31;
+
+    float h = hash12(vec2(float(slotX) * 1.37 + animSeed, float(shiftedY) * 0.91));
+    int pick = int(clamp(floor(h * float(count)), 0.0, float(count - 1)));
+
+    int seen = 0;
+    for (int b = 0; b < 11; b++) {
+      if ((mask & (1 << b)) != 0) {
+        if (seen == pick) {
+          if (b == 0) return 0;  // shape ASCII
+          if (b == 1) return 3;  // hex_color
+          if (b == 2) return 1;  // color_names EN
+          if (b == 3) return 2;  // color_names RU
+          if (b == 4) return 4;  // dynamic code_script
+          if (b == 5) return 5;  // custom_text
+          if (b == 6) return 6;  // digits
+          if (b == 7) return 7;  // binary
+          if (b == 8) return 10; // katakana
+          if (b == 9) return 11; // cyber
+          return 13;             // gradient flow strokes
+        }
+        seen++;
+      }
+    }
+    return 0;
+  }
+
+  void main() {
+    vec2 cellIdx = floor(gl_FragCoord.xy);
+    vec2 cellTopLeft = vec2(cellIdx.x, (u_grid.y - 1.0) - cellIdx.y);
+    vec2 invGrid = 1.0 / u_grid;
+
+    // --- SPECIAL MODE 12: PROCEDURAL ULTRA-HD 2x4 BRAILLE DOT MATRIX ---
+    if (u_textMode == 12) {
+      int bits = 0;
+      vec3 sumRgb = vec3(0.0);
+      float wSum = 0.0;
+      float maxL = 0.0;
+      for (int by = 0; by < 4; by++) {
+        for (int bx = 0; bx < 2; bx++) {
+          vec2 subUv = (cellTopLeft + vec2((float(bx) + 0.5) / 2.0, (float(by) + 0.5) / 4.0)) * invGrid;
+          vec3 c = gradePixel(sampleVideo(subUv));
+          float lum = chromaLuma(c);
+          maxL = max(maxL, lum);
+          float w = lum * lum + 1e-4;
+          wSum += w;
+          sumRgb += c * w;
+          float thresh = 0.14 + (hash12(cellTopLeft * 3.1 + vec2(float(bx), float(by))) - 0.5) * 0.14;
+          if (lum > thresh) {
+            bits |= (1 << (by * 2 + bx));
+          }
+        }
+      }
+      if (maxL < 0.015 || bits == 0) {
+        outCell = vec4(0.0, 0.0, 0.0, 0.0);
+      } else {
+        outCell = vec4(float(bits) / 255.0, clamp(sumRgb / wSum, 0.0, 1.0));
+      }
+      return;
+    }
+
+    // Multi-scale local clarity reference
+    vec2 centerUv = (cellTopLeft + 0.5) * invGrid;
+    float wideBlur = 0.0;
+    float fineBlur = 0.0;
+    if (u_clarity > 0.01) {
+      vec2 wOff = invGrid * 3.5;
+      wideBlur = (
+        chromaLuma(gradePixel(sampleVideo(centerUv + vec2(-wOff.x, 0.0)))) +
+        chromaLuma(gradePixel(sampleVideo(centerUv + vec2( wOff.x, 0.0)))) +
+        chromaLuma(gradePixel(sampleVideo(centerUv + vec2(0.0, -wOff.y)))) +
+        chromaLuma(gradePixel(sampleVideo(centerUv + vec2(0.0,  wOff.y))))
+      ) * 0.25;
+
+      vec2 fOff = invGrid * 0.85;
+      fineBlur = (
+        chromaLuma(gradePixel(sampleVideo(centerUv + vec2(-fOff.x, 0.0)))) +
+        chromaLuma(gradePixel(sampleVideo(centerUv + vec2( fOff.x, 0.0)))) +
+        chromaLuma(gradePixel(sampleVideo(centerUv + vec2(0.0, -fOff.y)))) +
+        chromaLuma(gradePixel(sampleVideo(centerUv + vec2(0.0,  fOff.y))))
+      ) * 0.25;
+    }
+
+    // 3x3 sub-cell sampling
+    vec3 sr[9];
+    float sl[9];
+    float maxL = 0.0;
+    float minL = 1.0;
+    int k = 0;
+    for (int sy = 0; sy < 3; sy++) {
+      for (int sx = 0; sx < 3; sx++) {
+        vec2 subUv = (cellTopLeft + vec2((float(sx) + 0.5) / 3.0, (float(sy) + 0.5) / 3.0)) * invGrid;
+        vec3 col = gradePixel(sampleVideo(subUv));
+        sr[k] = col;
+        float lum = chromaLuma(col);
+        if (u_clarity > 0.01 && lum > 0.01) {
+          float detail = (lum - fineBlur) * (0.95 * u_clarity) + (lum - wideBlur) * (0.30 * u_clarity);
+          lum = clamp(lum + detail, 0.0, 1.0);
+        }
+        sl[k] = lum;
+        maxL = max(maxL, lum);
+        minL = min(minL, lum);
+        k++;
+      }
+    }
+
+    if (maxL < 0.015) {
+      outCell = vec4(0.0, 0.0, 0.0, 0.0);
+      return;
+    }
+
+    float wSum = 0.0;
+    vec3 avgRgb = vec3(0.0);
+    for (int i = 0; i < 9; i++) {
+      float w = sl[i] * sl[i] + 1e-4;
+      wSum += w;
+      avgRgb += sr[i] * w;
+    }
+    avgRgb = clamp(avgRgb / wSum, 0.0, 1.0);
+
+    // Optional radial warm light pulse & living ripple shimmer (makes even static photos breathe!)
+    if (u_lightWave > 0.005) {
+      vec2 aspectP = (centerUv - vec2(0.5, 0.45)) * vec2(u_screenSize.x / max(1.0, u_screenSize.y), 1.0);
+      float reach = length(aspectP);
+      float wave = fract(u_animTime * 0.24);
+      float ring = exp(-pow((reach - 1.15 * wave) / 0.11, 2.0)) * (1.0 - wave);
+      float ripple = 0.5 + 0.5 * sin(reach * 26.0 - u_animTime * 2.2 + sin(centerUv.x * 9.0) * 1.4);
+      float boost = 1.0 + u_lightWave * (0.72 * ring + 0.16 * (ripple - 0.5));
+      avgRgb = clamp(avgRgb * boost, 0.0, 1.0);
+    }
+
+    // Measure local motion against previous frame
+    vec4 prevCell = vec4(0.0);
+    float motionAmt = 0.0;
+    if (u_hasPrev > 0.5) {
+      prevCell = texelFetch(u_prevCells, ivec2(gl_FragCoord.xy), 0);
+      vec3 cDiff = abs(prevCell.gba - avgRgb);
+      motionAmt = cDiff.r + cDiff.g + cDiff.b;
+    }
+
+    int rowI = int(cellTopLeft.y);
+    int colI = int(cellTopLeft.x);
+
+    // Universal animation offsets driven by u_textAnim (0=static, 1=live_type, 2=scroll, 3=rain, 4=pulse)
+    int hDrift = 0;
+    int vDrift = 0;
+    if (u_textAnim == 2) {
+      hDrift = int(floor(u_animTime * 6.0));
+    } else if (u_textAnim == 3) {
+      float colSpeed = 0.65 + hash12(vec2(float(colI), 3.17)) * 1.15;
+      vDrift = -int(floor(u_animTime * 8.0 * colSpeed));
+    } else if (u_textAnim == 1) {
+      // Gentle stepped phrase advance per row so live code/words continuously refresh
+      float rowPhase = hash12(vec2(float(rowI), 9.13)) * 10.0;
+      hDrift = int(floor(u_animTime * 2.2 + rowPhase));
+    } else if (u_textAnim == 4) {
+      // Pulse: shifts dynamically on moving parts of the video!
+      if (motionAmt > 0.14) hDrift = int(floor(u_animTime * 12.0));
+    }
+
+    int activeMode = u_textMode;
+    if (u_textMode == 9) {
+      activeMode = resolveRemixLayer(colI, rowI, hDrift, vDrift, maxL - minL, motionAmt);
+    }
+
+    // --- MODE 1 & 2: COLOR NAMES (EN / RU) ---
+    if (activeMode == 1 || activeMode == 2) {
+      int stagger = (rowI * 3) % 8;
+      int shifted = colI + stagger + hDrift;
+      int pos = ((shifted % 8) + 8) % 8;
+      float slotCenterX = (floor(float(shifted) / 8.0) * 8.0 + 4.0 - float(stagger) - float(hDrift));
+      vec2 slotUv = clamp((vec2(slotCenterX, float(rowI) + 0.5)) * invGrid, 0.0, 1.0);
+      vec3 slotRgb = gradePixel(sampleVideo(slotUv));
+      float slotMax = max(slotRgb.r, max(slotRgb.g, slotRgb.b));
+      vec3 refRgb = slotMax > 0.08 ? slotRgb : avgRgb;
+      int bucket = classifyColorBucket(refRgb);
+      int texRow = (activeMode == 2 ? 18 : 0) + bucket;
+      int glyph = int(floor(texelFetch(u_colorWords, ivec2(pos, texRow), 0).r * 255.0 + 0.5));
+      outCell = vec4(float(glyph) / 255.0, avgRgb);
+      return;
+    }
+
+    // --- MODE 3: LIVE HEX COLOR CODES (#RRGGBB ) ---
+    if (activeMode == 3) {
+      int stagger = (rowI * 3) % 8;
+      int shifted = colI + stagger + hDrift;
+      int pos = ((shifted % 8) + 8) % 8;
+      float slotCenterX = (floor(float(shifted) / 8.0) * 8.0 + 4.0 - float(stagger) - float(hDrift));
+      vec2 slotUv = clamp((vec2(slotCenterX, float(rowI) + 0.5)) * invGrid, 0.0, 1.0);
+      vec3 slotRgb = gradePixel(sampleVideo(slotUv));
+      float slotMax = max(slotRgb.r, max(slotRgb.g, slotRgb.b));
+      vec3 refRgb = slotMax > 0.08 ? slotRgb : avgRgb;
+
+      int r8 = int(clamp(floor(refRgb.r * 255.0 + 0.5), 0.0, 255.0));
+      int g8 = int(clamp(floor(refRgb.g * 255.0 + 0.5), 0.0, 255.0));
+      int b8 = int(clamp(floor(refRgb.b * 255.0 + 0.5), 0.0, 255.0));
+
+      int glyph = 0;
+      if (pos == 0)      glyph = 3; // '#'
+      else if (pos == 1) glyph = hexNibbleToGlyph(r8 / 16);
+      else if (pos == 2) glyph = hexNibbleToGlyph(r8 - (r8 / 16) * 16);
+      else if (pos == 3) glyph = hexNibbleToGlyph(g8 / 16);
+      else if (pos == 4) glyph = hexNibbleToGlyph(g8 - (g8 / 16) * 16);
+      else if (pos == 5) glyph = hexNibbleToGlyph(b8 / 16);
+      else if (pos == 6) glyph = hexNibbleToGlyph(b8 - (b8 / 16) * 16);
+      else               glyph = 0;
+
+      outCell = vec4(float(glyph) / 255.0, avgRgb);
+      return;
+    }
+
+    // --- MODE 4: DYNAMIC CONTEXT-AWARE LIVE SCRIPT! ---
+    // Reacts directly to THIS region's color (RED/BLUE/GOLD/CYAN/WHITE/SHADOW) AND motion/edges!
+    if (activeMode == 4) {
+      int spanW = 16;
+      int stagger = (rowI * 5) % spanW;
+      int shifted = colI + stagger + hDrift;
+      int slotIdx = int(floor(float(shifted) / float(spanW)));
+      int inSpan = ((shifted % spanW) + spanW) % spanW;
+
+      // Sample slot center color so an entire code phrase matches that region's real color
+      float slotCenterX = (float(slotIdx) * float(spanW) + 8.0 - float(stagger) - float(hDrift));
+      vec2 slotUv = clamp(vec2(slotCenterX, float(rowI) + 0.5) * invGrid, 0.0, 1.0);
+      vec3 slotRgb = gradePixel(sampleVideo(slotUv));
+      float slotMax = max(slotRgb.r, max(slotRgb.g, slotRgb.b));
+      vec3 refRgb = slotMax > 0.08 ? slotRgb : avgRgb;
+
+      int scriptRow = classifyColorBucket(refRgb); // 0..17 color-specific code!
+      // On active motion or high-contrast contour, switch dynamically to motion/edge shader code (rows 18..21)!
+      if (motionAmt > 0.24 || (maxL - minL) > 0.55) {
+        scriptRow = 18 + (((rowI + slotIdx) % 4 + 4) % 4);
+      }
+
+      // Live typing cursor effect when u_textAnim == 1 (live_type)!
+      if (u_textAnim == 1) {
+        float slotPhase = hash12(vec2(float(slotIdx), float(rowI))) * 16.0;
+        int typeHead = int(mod(floor(u_animTime * 9.0 + slotPhase), 20.0));
+        if (inSpan == typeHead && typeHead < spanW) {
+          outCell = vec4(164.0 / 255.0, min(vec3(1.0), avgRgb * 1.35)); // '█' live cursor!
+          return;
+        }
+      }
+
+      int rowShift = int(floor(hash12(vec2(float(rowI), float(scriptRow))) * 64.0));
+      int tx = ((colI + hDrift + rowShift + vDrift * 3) % 256 + 256) % 256;
+      int glyph = int(floor(texelFetch(u_scriptTex, ivec2(tx, scriptRow), 0).r * 255.0 + 0.5));
+      outCell = vec4(float(glyph) / 255.0, avgRgb);
+      return;
+    }
+
+    // --- MODE 5: CUSTOM USER WORDS ---
+    if (activeMode == 5) {
+      int tx = ((colI + hDrift + (rowI * 5)) % 256 + 256) % 256;
+      int ty = 22 + (((rowI + vDrift) % 16 + 16) % 16);
+      int glyph = int(floor(texelFetch(u_scriptTex, ivec2(tx, ty), 0).r * 255.0 + 0.5));
+      outCell = vec4(float(glyph) / 255.0, avgRgb);
+      return;
+    }
+
+    // --- MODE 6: DIGITS (0-9) ---
+    if (activeMode == 6) {
+      const int DIGS[10] = int[10](17, 23, 18, 19, 21, 20, 22, 25, 16, 24);
+      float tick = 0.0;
+      if (u_textAnim == 1) tick = floor(u_animTime * 4.0) * 0.07;
+      else if (u_textAnim == 2) tick = float(hDrift) * 0.11;
+      else if (u_textAnim == 3) tick = float(vDrift) * 0.13;
+      else if (u_textAnim == 4 && motionAmt > 0.12) tick = floor(u_animTime * 8.0) * 0.19;
+      float j = (hash12(cellTopLeft + vec2(tick, tick * 1.7)) - 0.5) * 0.18;
+      int idx = int(clamp(floor((maxL + j) * 10.0), 0.0, 9.0));
+      outCell = vec4(float(DIGS[idx]) / 255.0, avgRgb);
+      return;
+    }
+
+    // --- MODE 7: BINARY (0 / 1) ---
+    if (activeMode == 7) {
+      float tick = 0.0;
+      if (u_textAnim == 1) tick = floor(u_animTime * 5.0) * 0.17;
+      else if (u_textAnim == 2) tick = float(hDrift) * 0.13;
+      else if (u_textAnim == 3) tick = float(vDrift) * 0.19;
+      else if (u_textAnim == 4 && motionAmt > 0.12) tick = floor(u_animTime * 10.0) * 0.23;
+      float h = hash12(cellTopLeft + vec2(tick, float(vDrift) * 0.07));
+      int glyph = (maxL * 0.7 + h * 0.55) > 0.55 ? 16 : 17;
+      outCell = vec4(float(glyph) / 255.0, avgRgb);
+      return;
+    }
+
+    // --- MODE 10: MATRIX KATAKANA (ｱｲｳｴｵ...) ---
+    if (activeMode == 10) {
+      float seedX = float(colI + (u_textAnim == 2 ? hDrift : 0));
+      float seedY = float(rowI + (u_textAnim == 3 ? vDrift : 0));
+      float mut = 0.0;
+      if (u_textAnim == 1) {
+        // Authentic Matrix: individual Katakana glyphs randomly flip at staggered intervals
+        float rate = 1.5 + hash12(cellTopLeft * 0.73) * 4.5;
+        mut = floor(u_animTime * rate) * 0.37;
+      } else if (u_textAnim == 4 && motionAmt > 0.12) {
+        mut = floor(u_animTime * 9.0) * 0.41;
+      }
+      float h = hash12(vec2(seedX * 1.13 + mut, seedY * 0.89 + mut * 0.7));
+      // Modulate Katakana glyph index subtly with brightness + hash
+      int kIdx = int(mod(floor(h * 56.0 + maxL * 12.0), 56.0));
+      int glyph = 165 + kIdx;
+      outCell = vec4(float(glyph) / 255.0, avgRgb);
+      return;
+    }
+
+    // --- MODE 11: CYBER / MATH / GEOMETRIC GLYPHS (∆∇∑∞○●◎◇◆▲▼┼╬╱╲) ---
+    if (activeMode == 11) {
+      float mut = 0.0;
+      if (u_textAnim == 1) mut = floor(u_animTime * 3.0 + hash12(cellTopLeft) * 8.0) * 0.29;
+      else if (u_textAnim == 2) mut = float(hDrift) * 0.11;
+      else if (u_textAnim == 3) mut = float(vDrift) * 0.13;
+      else if (u_textAnim == 4 && motionAmt > 0.12) mut = floor(u_animTime * 8.0) * 0.33;
+      float h = hash12(cellTopLeft + vec2(mut, mut * 1.3));
+      int cIdx = int(mod(floor(h * 32.0 + maxL * 8.0), 32.0));
+      int glyph = 221 + cIdx;
+      outCell = vec4(float(glyph) / 255.0, avgRgb);
+      return;
+    }
+
+    // --- MODE 13: GRADIENT FLOW STROKES (- / | \ ~ = + * # % @ : .) ---
+    // Strokes align along local contour tangents (Sobel gradient) + shimmer on highlights!
+    if (activeMode == 13) {
+      // 3x3 Sobel gradient on sub-cell luminance sl[0..8]
+      float gx = (sl[2] + 2.0 * sl[5] + sl[8]) - (sl[0] + 2.0 * sl[3] + sl[6]);
+      float gy = (sl[6] + 2.0 * sl[7] + sl[8]) - (sl[0] + 2.0 * sl[1] + sl[2]);
+      float gradMag = length(vec2(gx, gy));
+      float avgL = (sl[0]+sl[1]+sl[2]+sl[3]+sl[4]+sl[5]+sl[6]+sl[7]+sl[8]) / 9.0;
+      float n = hash12(cellTopLeft + (u_textAnim == 1 ? vec2(floor(u_animTime * 2.5) * 0.03, 0.0) : vec2(0.0)));
+
+      // Shimmer wave along flow field when animated
+      float flowWave = 0.0;
+      if (u_textAnim != 0) {
+        flowWave = sin(cellTopLeft.y * 0.35 - u_animTime * 2.4 + sin(cellTopLeft.x * 0.14) * 2.0);
+      }
+
+      int glyph = 14; // '.' (ASCII 46 -> 14)
+      if (avgL < 0.13 && gradMag < 0.20) {
+        glyph = n > 0.45 ? 26 : 14; // ':' (26) or '.' (14)
+      } else if (avgL > 0.76 && gradMag < 0.35) {
+        // Bright highlights: dense woven marks (+ * # % @)
+        const int HI[5] = int[5](11, 10, 3, 5, 32); // '+', '*', '#', '%', '@'
+        int hiIdx = int(clamp(floor((avgL - 0.72) * 16.0 + n * 1.4), 0.0, 4.0));
+        glyph = HI[hiIdx];
+      } else if (gradMag > 0.18) {
+        // Contour tangent angle in [0, 180) degrees:
+        // '-' (13), '\' (60), '|' (92), '/' (15), '=' (29), '~' (94)
+        float ang = mod(degrees(atan(gx, -gy)) + 180.0, 180.0);
+        if (ang < 22.5 || ang >= 157.5)      glyph = (flowWave > 0.55) ? 94 : (avgL > 0.48 ? 29 : 13); // '~' / '=' / '-'
+        else if (ang < 67.5)                 glyph = 60; // '\'
+        else if (ang < 112.5)                glyph = 92; // '|'
+        else                                 glyph = 15; // '/'
+      } else {
+        // Smooth midtone surfaces: subtle architectural hatch
+        if (avgL > 0.52)      glyph = 11; // '+'
+        else if (avgL > 0.34) glyph = (flowWave > 0.45) ? 94 : 13; // '~' or '-'
+        else                  glyph = n > 0.5 ? 26 : 13; // ':' or '-'
+      }
+      outCell = vec4(float(glyph) / 255.0, avgRgb);
+      return;
+    }
+
+    // --- MODE 0 & 8: 3x3 SHAPE-MATCHED ASCII & MOSAIC ---
+    float safeMax = max(maxL, 1e-5);
+    float vec9[9];
+    float xNorm2 = 0.0;
+    for (int i = 0; i < 9; i++) {
+      float v = u_edgeBoost > 1.0 ? pow(sl[i] / safeMax, u_edgeBoost) * maxL : sl[i];
+      if (maxL > 0.06) {
+        float j = (hash12(cellTopLeft + vec2(float(i) * 17.3, float(i) * 7.1)) * 2.0 - 1.0) * 0.042;
+        v = clamp(v + j, 0.0, 1.0);
+      }
+      vec9[i] = v;
+      xNorm2 += v * v;
+    }
+
+    int prevG = -1;
+    if (u_hasPrev > 0.5 && motionAmt < 0.35) {
+      int pg = int(floor(prevCell.r * 255.0 + 0.5));
+      if (pg < 95) prevG = pg;
+    }
+
+    int bestG = 0;
+    float bestD2 = 1e9;
+    float prevD2 = 1e9;
+
+    for (int g = 0; g < 95; g++) {
+      vec4 g0 = texelFetch(u_glyphVecs, ivec2(g, 0), 0);
+      vec4 g1 = texelFetch(u_glyphVecs, ivec2(g, 1), 0);
+      vec4 g2 = texelFetch(u_glyphVecs, ivec2(g, 2), 0);
+      float gNorm2 = g2.y * 9.0;
+      float dt =
+        vec9[0] * g0.x + vec9[1] * g0.y + vec9[2] * g0.z + vec9[3] * g0.w +
+        vec9[4] * g1.x + vec9[5] * g1.y + vec9[6] * g1.z + vec9[7] * g1.w +
+        vec9[8] * g2.x;
+      float d2 = xNorm2 + gNorm2 - 2.0 * dt;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestG = g;
+      }
+      if (g == prevG) prevD2 = d2;
+    }
+
+    if (prevG >= 0 && (prevD2 - bestD2) < u_hysteresis) {
+      bestG = prevG;
+    }
+
+    outCell = vec4(float(bestG) / 255.0, avgRgb);
+  }`;
+
+  // Pass 2: Full-res glyph/braille draw + Cell Tint + Matrix Rain overlay + Chromatic + CRT Scanlines + Bloom
+  const DRAW_FRAG_SRC = `#version 300 es
+  precision highp float;
+  precision highp sampler2D;
+
+  uniform sampler2D u_cells;
+  uniform sampler2D u_atlas;
+  uniform sampler2D u_video;
+  uniform vec2 u_canvasSize;
+  uniform vec2 u_videoSize;
+  uniform vec2 u_screenSize;
+  uniform int u_fitContain;
+  uniform int u_invert;
+  uniform int u_flipH;
+  uniform vec2 u_grid;
+  uniform vec2 u_cellSize;
+  uniform vec2 u_pad;
+  uniform float u_glow;
+  uniform float u_cellBg;
+  uniform float u_mediaUnderlay;
+  uniform float u_particles;
+  uniform float u_charTotal;
+  uniform int u_isMosaic;
+  uniform int u_isBraille;
+  uniform float u_matrixRain;
+  uniform float u_scanlines;
+  uniform float u_chromatic;
+  uniform float u_animTime;
+
+  in vec2 v_uv;
+  out vec4 fragColor;
+
+  float hash11(float p) {
+    p = fract(p * 0.1031);
+    p *= p + 33.33;
+    p *= p + p;
+    return fract(p);
+  }
+
+  float hash21(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  vec3 sampleUnderlay(vec2 uv) {
+    vec2 su = u_flipH == 1 ? vec2(1.0 - uv.x, uv.y) : uv;
+    float va = u_videoSize.x / max(1.0, u_videoSize.y);
+    float sa = u_screenSize.x / max(1.0, u_screenSize.y);
+    vec2 vuv = su;
+    if (u_fitContain == 0) {
+      if (va > sa) { float sc = sa / va; vuv.x = (su.x - 0.5) * sc + 0.5; }
+      else         { float sc = va / sa; vuv.y = (su.y - 0.5) * sc + 0.5; }
+    } else {
+      if (va > sa) { float sc = va / sa; vuv.y = (su.y - 0.5) * sc + 0.5; }
+      else         { float sc = sa / va; vuv.x = (su.x - 0.5) * sc + 0.5; }
+      if (vuv.x < 0.0 || vuv.x > 1.0 || vuv.y < 0.0 || vuv.y > 1.0) return vec3(0.0);
+    }
+    vec3 c = texture(u_video, vuv).rgb;
+    if (u_invert == 1) c = vec3(1.0) - c;
+    return c;
+  }
+
+  float sampleMask(float glyphIdx, vec2 inCell) {
+    if (inCell.x < 0.0 || inCell.x > 1.0 || inCell.y < 0.0 || inCell.y > 1.0) return 0.0;
+    if (u_isBraille == 1) {
+      int bits = int(glyphIdx + 0.5);
+      int bx = inCell.x < 0.5 ? 0 : 1;
+      int by = int(clamp(floor(inCell.y * 4.0), 0.0, 3.0));
+      if ((bits & (1 << (by * 2 + bx))) == 0) return 0.0;
+      vec2 sub = vec2(fract(inCell.x * 2.0), fract(inCell.y * 4.0)) - 0.5;
+      float d = length(sub);
+      return smoothstep(0.42, 0.24, d);
+    }
+    float uAtlas = (glyphIdx + clamp(inCell.x, 0.02, 0.98)) / u_charTotal;
+    return texture(u_atlas, vec2(uAtlas, clamp(inCell.y, 0.0, 1.0))).r;
+  }
+
+  void main() {
+    vec2 px = vec2(gl_FragCoord.x, u_canvasSize.y - gl_FragCoord.y);
+    vec2 local = px - u_pad;
+    vec2 gridPx = u_grid * u_cellSize;
+    if (local.x < 0.0 || local.y < 0.0 || local.x >= gridPx.x || local.y >= gridPx.y) {
+      fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+      return;
+    }
+
+    vec2 cellF = local / u_cellSize;
+    ivec2 cellTopDown = ivec2(floor(cellF));
+    vec2 inCell = fract(cellF);
+
+    ivec2 cellFbo = ivec2(cellTopDown.x, int(u_grid.y) - 1 - cellTopDown.y);
+    vec4 cell = texelFetch(u_cells, cellFbo, 0);
+    float glyphIdx = floor(cell.r * 255.0 + 0.5);
+
+    float maskR, maskG, maskB;
+    if (u_chromatic > 0.005) {
+      float shift = u_chromatic * 0.14;
+      maskR = sampleMask(glyphIdx, vec2(inCell.x - shift, inCell.y));
+      maskG = sampleMask(glyphIdx, inCell);
+      maskB = sampleMask(glyphIdx, vec2(inCell.x + shift, inCell.y));
+    } else {
+      float m = sampleMask(glyphIdx, inCell);
+      maskR = m; maskG = m; maskB = m;
+    }
+
+    float bgAmt = u_isMosaic == 1 ? max(u_cellBg, 0.36) : u_cellBg;
+    float border = 1.0;
+    if (u_isMosaic == 1) {
+      vec2 edgePx = min(inCell * u_cellSize, (1.0 - inCell) * u_cellSize);
+      border = step(0.6, min(edgePx.x, edgePx.y));
+    }
+
+    vec3 bgCol = cell.gba * bgAmt * border;
+    // Soft full-resolution original photo/video glowing cleanly under the strokes!
+    if (u_mediaUnderlay > 0.005) {
+      vec2 screenUv = local / gridPx;
+      vec3 origCol = sampleUnderlay(screenUv);
+      bgCol = max(bgCol, origCol * u_mediaUnderlay);
+    }
+    vec3 inkCol = min(vec3(1.0), cell.gba * (1.0 + bgAmt * 0.45 + u_mediaUnderlay * 0.55) + vec3(u_mediaUnderlay * 0.06));
+
+    // Optional Matrix Rain Cascade Overlay (bright glowing falling drop heads + fading trails!)
+    if (u_matrixRain > 0.005 && (cell.g + cell.b + cell.a) > 0.01) {
+      float colId = float(cellTopDown.x);
+      float speed = 6.0 + hash11(colId * 1.37) * 14.0;
+      float phase = hash11(colId * 7.91) * 100.0;
+      float len = 14.0 + hash11(colId * 3.13) * 26.0;
+      float head = mod(u_animTime * speed + phase, u_grid.y + len);
+      float dist = head - float(cellTopDown.y);
+      float trail = (dist >= 0.0 && dist < len) ? pow(1.0 - dist / len, 1.8) : 0.0;
+      float headFlash = (dist >= 0.0 && dist < 1.35) ? 1.0 : 0.0;
+      float rainMul = mix(1.0, 0.42 + trail * 1.15, u_matrixRain);
+      inkCol = clamp(inkCol * rainMul + vec3(headFlash * u_matrixRain * 0.85), 0.0, 1.0);
+    }
+
+    vec3 color = vec3(
+      mix(bgCol.r, inkCol.r, maskR),
+      mix(bgCol.g, inkCol.g, maskG),
+      mix(bgCol.b, inkCol.b, maskB)
+    );
+
+    // Selective HDR Highlight Bloom (only bright glowing pixels radiate a wide dual-ring halo; dark & midtone text stays razor-sharp!)
+    if (u_glow > 0.001) {
+      vec2 fboUv = (vec2(cellFbo) + 0.5) / u_grid;
+      vec2 texel = 1.0 / u_grid;
+      vec3 bloom = vec3(0.0);
+      // Inner tight glow ring (thresholded to highlights > 0.35)
+      for (int oy = -1; oy <= 1; oy++) {
+        for (int ox = -1; ox <= 1; ox++) {
+          vec3 s = texture(u_cells, fboUv + vec2(float(ox), float(oy)) * texel).gba;
+          float sl = max(s.r, max(s.g, s.b));
+          float hi = smoothstep(0.32, 0.88, sl);
+          float w = (ox == 0 && oy == 0) ? 0.22 : (ox == 0 || oy == 0 ? 0.12 : 0.075);
+          bloom += s * hi * w;
+        }
+      }
+      // Outer wide atmospheric halo ring (only strongest lights > 0.55)
+      vec2 t2 = texel * 2.4;
+      vec3 outer = vec3(0.0);
+      outer += texture(u_cells, fboUv + vec2(-t2.x,  0.0 )).gba;
+      outer += texture(u_cells, fboUv + vec2( t2.x,  0.0 )).gba;
+      outer += texture(u_cells, fboUv + vec2( 0.0,  -t2.y)).gba;
+      outer += texture(u_cells, fboUv + vec2( 0.0,   t2.y)).gba;
+      outer *= 0.25;
+      float oL = max(outer.r, max(outer.g, outer.b));
+      bloom += outer * smoothstep(0.50, 0.95, oL) * 0.55;
+      color = clamp(color + bloom * u_glow * 1.15, 0.0, 1.0);
+    }
+
+    // Optional Floating Atmospheric Light Particles (drifting dust motes / sparks)
+    if (u_particles > 0.005) {
+      vec2 pUv = local / max(1.0, u_canvasSize.y);
+      float pGlow = 0.0;
+      for (int layer = 0; layer < 2; layer++) {
+        float scale = layer == 0 ? 14.0 : 22.0;
+        vec2 drift = vec2(-u_animTime * (0.12 + float(layer) * 0.08), u_animTime * (0.18 + float(layer) * 0.10));
+        vec2 gPos = pUv * scale + drift;
+        vec2 gId = floor(gPos);
+        vec2 gF = fract(gPos);
+        float rnd = hash21(gId + float(layer) * 31.7);
+        if (rnd > (1.0 - 0.42 * u_particles)) {
+          float life = fract(u_animTime * (0.18 + rnd * 0.25) + rnd * 6.28);
+          float fade = sin(3.14159265 * life);
+          vec2 center = vec2(
+            0.5 + 0.30 * sin(u_animTime * 0.8 + rnd * 19.0),
+            0.5 + 0.30 * cos(u_animTime * 0.7 + rnd * 23.0)
+          );
+          float d = length(gF - center);
+          float sz = 0.045 + 0.045 * fract(rnd * 17.3);
+          pGlow += smoothstep(sz, sz * 0.15, d) * fade * (0.55 + 0.45 * float(layer == 0));
+        }
+      }
+      vec3 grainTint = mix(vec3(1.0, 0.88, 0.68), max(cell.gba, vec3(0.45)), 0.45);
+      color = clamp(color + grainTint * pGlow * u_particles * 0.95, 0.0, 1.0);
+    }
+
+    // Optional CRT Scanlines
+    if (u_scanlines > 0.005) {
+      float scan = 0.5 + 0.5 * sin(gl_FragCoord.y * 3.14159265);
+      color *= mix(1.0, 0.55 + 0.45 * scan, u_scanlines);
+    }
+
+    fragColor = vec4(color, 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(s));
+      throw new Error(gl.getShaderInfoLog(s));
+    }
+    return s;
+  }
+
+  function link(vs, fs) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.error(gl.getProgramInfoLog(p));
+      throw new Error(gl.getProgramInfoLog(p));
+    }
+    return p;
+  }
+
+  const progMatch = link(VERT_SRC, MATCH_FRAG_SRC);
+  const progDraw = link(VERT_SRC, DRAW_FRAG_SRC);
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+
+  const uM = {
+    video: gl.getUniformLocation(progMatch, "u_video"),
+    glyphVecs: gl.getUniformLocation(progMatch, "u_glyphVecs"),
+    prevCells: gl.getUniformLocation(progMatch, "u_prevCells"),
+    colorWords: gl.getUniformLocation(progMatch, "u_colorWords"),
+    scriptTex: gl.getUniformLocation(progMatch, "u_scriptTex"),
+    grid: gl.getUniformLocation(progMatch, "u_grid"),
+    videoSize: gl.getUniformLocation(progMatch, "u_videoSize"),
+    screenSize: gl.getUniformLocation(progMatch, "u_screenSize"),
+    fitContain: gl.getUniformLocation(progMatch, "u_fitContain"),
+    theme: gl.getUniformLocation(progMatch, "u_theme"),
+    textMode: gl.getUniformLocation(progMatch, "u_textMode"),
+    remixMask: gl.getUniformLocation(progMatch, "u_remixMask"),
+    remixSlotSize: gl.getUniformLocation(progMatch, "u_remixSlotSize"),
+    textAnim: gl.getUniformLocation(progMatch, "u_textAnim"),
+    animTime: gl.getUniformLocation(progMatch, "u_animTime"),
+    blackCut: gl.getUniformLocation(progMatch, "u_blackCut"),
+    brightness: gl.getUniformLocation(progMatch, "u_brightness"),
+    gamma: gl.getUniformLocation(progMatch, "u_gamma"),
+    saturation: gl.getUniformLocation(progMatch, "u_saturation"),
+    contrast: gl.getUniformLocation(progMatch, "u_contrast"),
+    clarity: gl.getUniformLocation(progMatch, "u_clarity"),
+    edgeBoost: gl.getUniformLocation(progMatch, "u_edgeBoost"),
+    hysteresis: gl.getUniformLocation(progMatch, "u_hysteresis"),
+    lightWave: gl.getUniformLocation(progMatch, "u_lightWave"),
+    hasPrev: gl.getUniformLocation(progMatch, "u_hasPrev"),
+    invert: gl.getUniformLocation(progMatch, "u_invert"),
+    flipH: gl.getUniformLocation(progMatch, "u_flipH")
+  };
+  const uD = {
+    cells: gl.getUniformLocation(progDraw, "u_cells"),
+    atlas: gl.getUniformLocation(progDraw, "u_atlas"),
+    video: gl.getUniformLocation(progDraw, "u_video"),
+    canvasSize: gl.getUniformLocation(progDraw, "u_canvasSize"),
+    videoSize: gl.getUniformLocation(progDraw, "u_videoSize"),
+    screenSize: gl.getUniformLocation(progDraw, "u_screenSize"),
+    fitContain: gl.getUniformLocation(progDraw, "u_fitContain"),
+    invert: gl.getUniformLocation(progDraw, "u_invert"),
+    flipH: gl.getUniformLocation(progDraw, "u_flipH"),
+    grid: gl.getUniformLocation(progDraw, "u_grid"),
+    cellSize: gl.getUniformLocation(progDraw, "u_cellSize"),
+    pad: gl.getUniformLocation(progDraw, "u_pad"),
+    glow: gl.getUniformLocation(progDraw, "u_glow"),
+    cellBg: gl.getUniformLocation(progDraw, "u_cellBg"),
+    mediaUnderlay: gl.getUniformLocation(progDraw, "u_mediaUnderlay"),
+    particles: gl.getUniformLocation(progDraw, "u_particles"),
+    charTotal: gl.getUniformLocation(progDraw, "u_charTotal"),
+    isMosaic: gl.getUniformLocation(progDraw, "u_isMosaic"),
+    isBraille: gl.getUniformLocation(progDraw, "u_isBraille"),
+    matrixRain: gl.getUniformLocation(progDraw, "u_matrixRain"),
+    scanlines: gl.getUniformLocation(progDraw, "u_scanlines"),
+    chromatic: gl.getUniformLocation(progDraw, "u_chromatic"),
+    animTime: gl.getUniformLocation(progDraw, "u_animTime")
+  };
+
+  function makeTex(filter) {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+
+  const videoTex = makeTex(gl.LINEAR);
+  const atlasTex = makeTex(gl.LINEAR);
+  const glyphVecTex = makeTex(gl.NEAREST);
+  const colorWordsTex = makeTex(gl.NEAREST);
+  const scriptTex = makeTex(gl.NEAREST);
+  const cellTex = [makeTex(gl.NEAREST), makeTex(gl.NEAREST)];
+  const cellFbo = [gl.createFramebuffer(), gl.createFramebuffer()];
+
+  function uploadColorWordsTexture() {
+    const all = [...COLOR_WORDS_EN, ...COLOR_WORDS_RU];
+    const bytes = new Uint8Array(8 * 36 * 4);
+    for (let r = 0; r < 36; r++) {
+      const w = all[r] || "        ";
+      for (let c = 0; c < 8; c++) {
+        const ch = c < w.length ? w[c] : " ";
+        const off = (r * 8 + c) * 4;
+        bytes[off] = charToIdx(ch);
+        bytes[off + 3] = 255;
+      }
+    }
+    gl.bindTexture(gl.TEXTURE_2D, colorWordsTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 8, 36, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+  }
+
+  // 256 x 40 RGBA8: rows 0..17 color-context code, 18..21 motion/edge code, 22..37 custom user words
+  let lastCustomText = null;
+  function uploadScriptTexture(customText) {
+    if (customText === lastCustomText) return;
+    lastCustomText = customText;
+    const bytes = new Uint8Array(256 * 40 * 4);
+
+    for (let r = 0; r < 22; r++) {
+      const line = CONTEXT_SCRIPT_LINES[r] || CONTEXT_SCRIPT_LINES[0];
+      for (let c = 0; c < 256; c++) {
+        const off = (r * 256 + c) * 4;
+        bytes[off] = charToIdx(line[c % line.length]);
+        bytes[off + 3] = 255;
+      }
+    }
+
+    const raw = (customText && customText.trim()) ? customText.trim() : "shadow light pulse matrix cyber flow neon drift";
+    const userLines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    for (let r = 0; r < 16; r++) {
+      const base = (userLines[r % userLines.length] || raw) + "   ";
+      const shift = (r * 7) % base.length;
+      for (let c = 0; c < 256; c++) {
+        const off = ((22 + r) * 256 + c) * 4;
+        bytes[off] = charToIdx(base[(c + shift) % base.length]);
+        bytes[off + 3] = 255;
+      }
+    }
+
+    gl.bindTexture(gl.TEXTURE_2D, scriptTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 40, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+  }
+
+  let cellW = 8, cellH = 16;
+  let cols = 120, rows = 60, padX = 0, padY = 0;
+  let ping = 0;
+  let hasPrev = false;
+  let lastAtlasKey = "";
+
+  function buildGlyphAtlas(fontSize, fontFamily, fontBold) {
+    const dpr = window.devicePixelRatio || 1;
+    const pxFont = Math.max(8, Math.round(fontSize * dpr));
+    const key = `${pxFont}|${fontFamily}|${fontBold}`;
+    if (key === lastAtlasKey) return;
+    lastAtlasKey = key;
+
+    cellW = Math.max(5, Math.round(pxFont * 0.60));
+    cellH = Math.max(8, Math.round(pxFont * 1.15));
+
+    const off = document.createElement("canvas");
+    off.width = CHAR_TOTAL * cellW;
+    off.height = cellH;
+    const ctx = off.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, off.width, off.height);
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    const wt = fontBold ? "bold " : "";
+    const mainFont = `${wt}${pxFont}px "${fontFamily || "Consolas"}", Consolas, "Courier New", monospace`;
+    const jpFont = `${wt}${Math.round(pxFont * 0.94)}px "MS Gothic", "Yu Gothic", "Meiryo", monospace`;
+
+    for (let i = 0; i < CHAR_TOTAL; i++) {
+      ctx.font = i >= KATA_START ? jpFont : mainFont;
+      ctx.fillText(CHAR_LIST[i], i * cellW + cellW * 0.5, cellH * 0.52);
+    }
+
+    const imgData = ctx.getImageData(0, 0, off.width, off.height).data;
+
+    let yMin = cellH, yMax = 0;
+    for (const ch of "B8RMW#") {
+      const idx = charToIdx(ch);
+      for (let y = 0; y < cellH; y++) {
+        for (let x = 0; x < cellW; x++) {
+          const r = imgData[(y * off.width + idx * cellW + x) * 4];
+          if (r > 32) {
+            if (y < yMin) yMin = y;
+            if (y + 1 > yMax) yMax = y + 1;
+          }
+        }
+      }
+    }
+    const bodyY0 = yMin < yMax ? Math.max(0, yMin - 1) : 0;
+    const bodyY1 = yMin < yMax ? Math.min(cellH, yMax + 1) : cellH;
+    const yEdges = [
+      bodyY0,
+      Math.floor(bodyY0 + (bodyY1 - bodyY0) / 3),
+      Math.floor(bodyY0 + 2 * (bodyY1 - bodyY0) / 3),
+      bodyY1
+    ];
+    const xEdges = [
+      0,
+      Math.max(1, Math.floor(cellW / 3)),
+      Math.max(2, Math.floor(2 * cellW / 3)),
+      cellW
+    ];
+
+    const rawVecs = new Float32Array(95 * 9);
+    const samples = [];
+    for (let i = 0; i < 95; i++) {
+      let k = 0;
+      for (let sy = 0; sy < 3; sy++) {
+        for (let sx = 0; sx < 3; sx++) {
+          let sum = 0, cnt = 0;
+          for (let y = yEdges[sy]; y < yEdges[sy + 1]; y++) {
+            for (let x = xEdges[sx]; x < xEdges[sx + 1]; x++) {
+              sum += imgData[(y * off.width + i * cellW + x) * 4] / 255.0;
+              cnt++;
+            }
+          }
+          const val = cnt > 0 ? sum / cnt : 0;
+          rawVecs[i * 9 + k] = val;
+          samples.push(val);
+          k++;
+        }
+      }
+    }
+
+    samples.sort((a, b) => a - b);
+    const maxInk = Math.max(1e-4, samples[Math.floor(samples.length * 0.92)] || 1.0);
+
+    const vecBytes = new Uint8Array(95 * 3 * 4);
+    for (let i = 0; i < 95; i++) {
+      const v = new Float32Array(9);
+      let n2 = 0;
+      for (let k = 0; k < 9; k++) {
+        v[k] = i === 0 ? 0 : Math.min(1, rawVecs[i * 9 + k] / maxInk);
+        n2 += v[k] * v[k];
+      }
+      const r0 = i * 4;
+      vecBytes[r0 + 0] = Math.round(v[0] * 255);
+      vecBytes[r0 + 1] = Math.round(v[1] * 255);
+      vecBytes[r0 + 2] = Math.round(v[2] * 255);
+      vecBytes[r0 + 3] = Math.round(v[3] * 255);
+
+      const r1 = (95 + i) * 4;
+      vecBytes[r1 + 0] = Math.round(v[4] * 255);
+      vecBytes[r1 + 1] = Math.round(v[5] * 255);
+      vecBytes[r1 + 2] = Math.round(v[6] * 255);
+      vecBytes[r1 + 3] = Math.round(v[7] * 255);
+
+      const r2 = (190 + i) * 4;
+      vecBytes[r2 + 0] = Math.round(v[8] * 255);
+      vecBytes[r2 + 1] = Math.round(Math.min(1, n2 / 9.0) * 255);
+      vecBytes[r2 + 2] = 0;
+      vecBytes[r2 + 3] = 255;
+    }
+
+    gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, off);
+
+    gl.bindTexture(gl.TEXTURE_2D, glyphVecTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 95, 3, 0, gl.RGBA, gl.UNSIGNED_BYTE, vecBytes);
+
+    resizeGrid();
+  }
+
+  function resizeGrid() {
+    const dpr = window.devicePixelRatio || 1;
+    const cw = Math.max(16, Math.round(window.innerWidth * dpr));
+    const ch = Math.max(16, Math.round(window.innerHeight * dpr));
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+    cols = Math.max(8, Math.floor(cw / cellW));
+    rows = Math.max(4, Math.floor(ch / cellH));
+    padX = Math.floor((cw - cols * cellW) / 2);
+    padY = Math.floor((ch - rows * cellH) / 2);
+
+    for (let i = 0; i < 2; i++) {
+      gl.bindTexture(gl.TEXTURE_2D, cellTex[i]);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, cellFbo[i]);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, cellTex[i], 0);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    hasPrev = false;
+  }
+
+  // --- Live Code HUD Sampler (tiny 16x9 canvas reads real frame dominant color & scene cuts!) ---
+  const hudProbe = document.createElement("canvas");
+  hudProbe.width = 16; hudProbe.height = 9;
+  const hudCtx = hudProbe.getContext("2d", { willReadFrequently: true });
+  let lastHudUpdate = 0;
+  let hudPrevLuma = 0;
+  let hudFrameNum = 0;
+
+  function classifyRgbJs(r, g, b) {
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    const sat = mx > 1 ? d / mx : 0;
+    if (sat < 0.16) return mx > 184 ? "WHITE" : mx > 86 ? "SILVER" : "SHADOW";
+    let h = 0;
+    if (d > 0) {
+      if (mx === r) h = ((g - b) / d) % 6;
+      else if (mx === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h *= 60; if (h < 0) h += 360;
+    }
+    if (h < 14 || h >= 346) return mx < 140 ? "CRIMSON" : "RED";
+    if (h < 34) return "ORANGE";
+    if (h < 50) return "GOLD";
+    if (h < 68) return "YELLOW";
+    if (h < 96) return "LIME";
+    if (h < 148) return "GREEN";
+    if (h < 172) return "MINT";
+    if (h < 196) return "CYAN";
+    if (h < 220) return "AZURE";
+    if (h < 252) return "BLUE";
+    if (h < 274) return "INDIGO";
+    if (h < 296) return "VIOLET";
+    if (h < 322) return "MAGENTA";
+    return "PINK";
+  }
+
+  function updateHudOverlay(now, fpsNow) {
+    if (!state.showHud || state.showHud === "none") {
+      hudEl.style.display = "none";
+      return;
+    }
+    hudEl.style.display = "block";
+    hudEl.className = state.showHud === "bottom" ? "pos-bottom" : "pos-corner";
+
+    if (now - lastHudUpdate < 160) return;
+    lastHudUpdate = now;
+
+    hudCtx.drawImage(state.isImage ? imgEl : vid, 0, 0, 16, 9);
+    const px = hudCtx.getImageData(0, 0, 16, 9).data;
+    let sr = 0, sg = 0, sb = 0, wSum = 0, lSum = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const r = px[i], g = px[i + 1], b = px[i + 2];
+      const l = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+      lSum += l;
+      const w = l * l + 0.01;
+      sr += r * w; sg += g * w; sb += b * w; wSum += w;
+    }
+    const avgR = Math.round(sr / wSum), avgG = Math.round(sg / wSum), avgB = Math.round(sb / wSum);
+    const avgL = lSum / (16 * 9);
+    const cut = Math.abs(avgL - hudPrevLuma) > 0.10;
+    hudPrevLuma = avgL;
+    const hex = "#" + [avgR, avgG, avgB].map(x => x.toString(16).padStart(2, "0").toUpperCase()).join("");
+    const cname = classifyRgbJs(avgR, avgG, avgB);
+
+    hudTitleEl.textContent = `${state.textMode}_engine.py`;
+    hudFpsEl.textContent = `${fpsNow.toFixed(1)} fps • ${cols}×${rows}`;
+    hudSwatchEl.style.background = hex;
+
+    const lineStart = 18 + (Math.floor(hudFrameNum / 12) % 40);
+    const tStr = state.isImage ? animTime.toFixed(2) : (vid.currentTime || 0).toFixed(2);
+    hudBodyEl.innerHTML =
+      `<span class="ln">${lineStart}</span><span class="kw">def</span> <span class="fn">render_frame</span>(t=<span class="num">${tStr}</span>, mode=<span class="str">"${state.textMode}"</span>):\n` +
+      `<span class="ln">${lineStart + 1}</span>    ink = <span class="fn">set_color</span>(<span class="str">"${cname}"</span>, hex=<span class="str">"${hex}"</span>)  <span class="cm"># rgb(${avgR}, ${avgG}, ${avgB})</span>\n` +
+      `<span class="ln">${lineStart + 2}</span>    luma = <span class="fn">clarity_mask</span>(img, wide=<span class="num">3.5</span>, fine=<span class="num">${(state.clarity ?? 0.75).toFixed(2)}</span>)  <span class="cm"># avg=${avgL.toFixed(2)}</span>\n` +
+      `<span class="hl"><span class="ln">${lineStart + 3}</span>    <span class="kw">if</span> <span class="fn">is_cut</span>(delta): <span class="fn">reset</span>()  <span class="cm"># cut=${cut ? "True" : "False"}, anim=${state.textAnim}</span><span class="cur"></span></span>` +
+      `<span class="ln">${lineStart + 4}</span>    <span class="kw">return</span> <span class="fn">emit_grid</span>(<span class="num">${cols}</span>, <span class="num">${rows}</span>, theme=<span class="str">"${state.theme}"</span>)`;
+  }
+
+  let imgLoaded = false;
+
+  imgEl.addEventListener("load", () => {
+    imgLoaded = imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0;
+    hasPrev = false;
+  });
+  imgEl.addEventListener("error", () => {
+    imgLoaded = false;
+    window.chrome?.webview?.postMessage({
+      type: "videoError",
+      message: "Не удалось загрузить изображение."
+    });
+  });
+
+  function applyMediaSource(url, isImg) {
+    if (!url) {
+      vid.pause();
+      vid.removeAttribute("src");
+      vid.load();
+      imgEl.removeAttribute("src");
+      imgLoaded = false;
+      idleEl.style.display = "flex";
+      hasPrev = false;
+      return;
+    }
+    idleEl.style.display = "none";
+    hasPrev = false;
+    if (isImg) {
+      vid.pause();
+      vid.removeAttribute("src");
+      vid.load();
+      imgLoaded = false;
+      imgEl.src = url;
+    } else {
+      imgEl.removeAttribute("src");
+      imgLoaded = false;
+      vid.muted = state.muted;
+      vid.playbackRate = state.playbackSpeed;
+      vid.src = url;
+      vid.load();
+      if (!state.paused) vid.play().catch(() => {});
+    }
+  }
+
+  vid.addEventListener("error", () => {
+    if (state.isImage) return;
+    window.chrome?.webview?.postMessage({
+      type: "videoError",
+      message: "Кодек видео не поддерживается WebView2 (попробуйте MP4 H.264 / WebM)."
+    });
+  });
+
+  function applyState(msg) {
+    const urlChanged = msg.videoUrl !== state.videoUrl || (!!msg.isImage) !== (!!state.isImage);
+    const atlasChanged =
+      msg.fontSize !== state.fontSize ||
+      msg.fontFamily !== state.fontFamily ||
+      msg.fontBold !== state.fontBold;
+    const modeChanged = msg.textMode !== state.textMode || msg.remixMask !== state.remixMask;
+
+    Object.assign(state, msg);
+    vid.muted = !!state.muted;
+    try { vid.playbackRate = state.playbackSpeed || 1.0; } catch {}
+
+    uploadScriptTexture(state.customText || "");
+    if (atlasChanged || !lastAtlasKey) {
+      buildGlyphAtlas(state.fontSize || 13, state.fontFamily || "Consolas", state.fontBold !== false);
+    }
+    if (modeChanged) hasPrev = false;
+    if (urlChanged) {
+      applyMediaSource(state.videoUrl, !!state.isImage);
+    } else if (state.videoUrl && !state.isImage) {
+      if (state.paused) vid.pause();
+      else vid.play().catch(() => {});
+    }
+    if (!state.showHud || state.showHud === "none") hudEl.style.display = "none";
+  }
+
+  window.chrome?.webview?.addEventListener("message", ev => {
+    const msg = ev.data;
+    if (!msg) return;
+    if (msg.type === "state") applyState(msg);
+    else if (msg.type === "paused") {
+      state.paused = !!msg.value;
+      if (state.videoUrl && !state.isImage) {
+        if (state.paused) vid.pause();
+        else vid.play().catch(() => {});
+      }
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    lastAtlasKey = "";
+    buildGlyphAtlas(state.fontSize, state.fontFamily, state.fontBold);
+    resizeGrid();
+  });
+
+  uploadColorWordsTexture();
+  uploadScriptTexture(state.customText);
+  buildGlyphAtlas(state.fontSize, state.fontFamily, state.fontBold);
+
+  let lastFrameTime = 0;
+  let animTime = 0;
+  let smoothFps = 30;
+
+  function render(now) {
+    requestAnimationFrame(render);
+    if (state.paused || !state.videoUrl) return;
+    let srcEl, srcW, srcH;
+    if (state.isImage) {
+      if (!imgLoaded || imgEl.naturalWidth <= 0) return;
+      srcEl = imgEl; srcW = imgEl.naturalWidth; srcH = imgEl.naturalHeight;
+    } else {
+      if (vid.readyState < 2 || vid.videoWidth <= 0) return;
+      srcEl = vid; srcW = vid.videoWidth; srcH = vid.videoHeight;
+    }
+
+    const minInterval = 1000 / Math.max(12, Math.min(60, state.targetFps || 30));
+    const dtMs = now - lastFrameTime;
+    if (dtMs < minInterval * 0.92) return;
+    lastFrameTime = now;
+
+    if (dtMs > 1 && dtMs < 500) smoothFps = smoothFps * 0.85 + (1000 / dtMs) * 0.15;
+    animTime += (Math.min(dtMs, 100) / 1000) * Math.max(0.05, state.animSpeed ?? 1.0);
+    hudFrameNum++;
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, videoTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, srcEl);
+
+    const prevIdx = ping;
+    const nextIdx = 1 - ping;
+    const textModeId = TEXT_MODE_MAP[state.textMode] ?? 0;
+    const textAnimId = TEXT_ANIM_MAP[state.textAnim] ?? 1;
+
+    // Pass 1: Solve glyphs
+    gl.bindFramebuffer(gl.FRAMEBUFFER, cellFbo[nextIdx]);
+    gl.viewport(0, 0, cols, rows);
+    gl.useProgram(progMatch);
+
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, videoTex);         gl.uniform1i(uM.video, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, glyphVecTex);      gl.uniform1i(uM.glyphVecs, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, cellTex[prevIdx]); gl.uniform1i(uM.prevCells, 2);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, colorWordsTex);    gl.uniform1i(uM.colorWords, 3);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, scriptTex);        gl.uniform1i(uM.scriptTex, 4);
+
+    gl.uniform2f(uM.grid, cols, rows);
+    gl.uniform2f(uM.videoSize, srcW, srcH);
+    gl.uniform2f(uM.screenSize, cols * cellW, rows * cellH);
+    gl.uniform1i(uM.fitContain, state.fit === "contain" ? 1 : 0);
+    gl.uniform1i(uM.theme, THEME_MAP[state.theme] ?? 0);
+    gl.uniform1i(uM.textMode, textModeId);
+    gl.uniform1i(uM.remixMask, state.remixMask || 23);
+    gl.uniform1i(uM.remixSlotSize, state.remixSlotSize || 8);
+    gl.uniform1i(uM.textAnim, textAnimId);
+    gl.uniform1f(uM.animTime, animTime);
+    gl.uniform1f(uM.blackCut, state.blackCut);
+    gl.uniform1f(uM.brightness, state.brightness ?? 1.0);
+    gl.uniform1f(uM.gamma, state.gamma ?? 0.96);
+    gl.uniform1f(uM.saturation, state.saturation);
+    gl.uniform1f(uM.contrast, state.contrast);
+    gl.uniform1f(uM.clarity, state.clarity ?? 0.75);
+    gl.uniform1f(uM.edgeBoost, state.edgeBoost);
+    gl.uniform1f(uM.hysteresis, state.hysteresis ?? 0.055);
+    gl.uniform1f(uM.lightWave, state.lightWave ?? 0.0);
+    gl.uniform1f(uM.hasPrev, hasPrev ? 1.0 : 0.0);
+    gl.uniform1i(uM.invert, state.invert ? 1 : 0);
+    gl.uniform1i(uM.flipH, state.flipH ? 1 : 0);
+
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // Pass 2: Full-res glyph/braille draw + Post-FX
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(progDraw);
+
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, cellTex[nextIdx]); gl.uniform1i(uD.cells, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, atlasTex);         gl.uniform1i(uD.atlas, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, videoTex);         gl.uniform1i(uD.video, 2);
+
+    gl.uniform2f(uD.canvasSize, canvas.width, canvas.height);
+    gl.uniform2f(uD.videoSize, srcW, srcH);
+    gl.uniform2f(uD.screenSize, cols * cellW, rows * cellH);
+    gl.uniform1i(uD.fitContain, state.fit === "contain" ? 1 : 0);
+    gl.uniform1i(uD.invert, state.invert ? 1 : 0);
+    gl.uniform1i(uD.flipH, state.flipH ? 1 : 0);
+    gl.uniform2f(uD.grid, cols, rows);
+    gl.uniform2f(uD.cellSize, cellW, cellH);
+    gl.uniform2f(uD.pad, padX, padY);
+    gl.uniform1f(uD.glow, state.glow);
+    gl.uniform1f(uD.cellBg, state.cellBg ?? 0.12);
+    gl.uniform1f(uD.mediaUnderlay, state.mediaUnderlay ?? 0.0);
+    gl.uniform1f(uD.particles, state.particles ?? 0.0);
+    gl.uniform1f(uD.charTotal, CHAR_TOTAL);
+    gl.uniform1i(uD.isMosaic, textModeId === 8 ? 1 : 0);
+    gl.uniform1i(uD.isBraille, textModeId === 12 ? 1 : 0);
+    gl.uniform1f(uD.matrixRain, state.matrixRain ?? 0.0);
+    gl.uniform1f(uD.scanlines, state.scanlines ?? 0.0);
+    gl.uniform1f(uD.chromatic, state.chromatic ?? 0.0);
+    gl.uniform1f(uD.animTime, animTime);
+
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    ping = nextIdx;
+    hasPrev = true;
+
+    updateHudOverlay(now, smoothFps);
+  }
+
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>

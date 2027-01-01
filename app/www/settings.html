@@ -1,0 +1,906 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>GlyphWallpaper — Настройки</title>
+<style>
+  :root {
+    --bg: #0d1117; --card: #161b22; --input: #21262d;
+    --border: #30363d; --text: #e6edf3; --muted: #8b949e;
+    --accent: #2f81f7; --green: #238636; --red: #da3633;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 14px 16px 26px; background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, sans-serif; font-size: 13px;
+    user-select: none;
+  }
+  .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  h1 { margin: 0; font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .badge {
+    font-size: 10.5px; padding: 2px 7px; border-radius: 99px;
+    background: rgba(47,129,247,0.16); color: #58a6ff; border: 1px solid rgba(47,129,247,0.35);
+    font-family: Consolas, monospace;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 11px 13px; margin-bottom: 10px;
+  }
+  .card-title {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--muted); margin: 0 0 8px; font-weight: 600;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .tab {
+    flex: 1; padding: 7px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+    background: var(--card); border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+    text-align: center;
+  }
+  .tab.active { background: rgba(47,129,247,0.18); border-color: var(--accent); color: #fff; }
+  .pane { display: none; }
+  .pane.active { display: block; }
+  .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+  .row:last-child { margin-bottom: 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 14px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 12px; }
+  .field label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 3px; color: var(--text); }
+  .field label span { color: #58a6ff; font-family: Consolas, monospace; }
+  select, input[type="text"], textarea {
+    width: 100%; background: var(--input); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
+    font-size: 12.5px; outline: none; font-family: inherit;
+  }
+  textarea { font-family: Consolas, monospace; resize: vertical; min-height: 48px; }
+  select:focus, input:focus, textarea:focus { border-color: var(--accent); }
+  input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; margin: 2px 0; }
+  button {
+    background: var(--input); color: var(--text); border: 1px solid var(--border);
+    border-radius: 7px; padding: 7px 11px; font-size: 12.5px; font-weight: 500;
+    cursor: pointer; transition: background 0.15s, border-color 0.15s;
+  }
+  button:hover { background: #30363d; }
+  button.primary { background: var(--accent); border-color: transparent; color: #fff; }
+  button.primary:hover { background: #388bfd; }
+  button.green { background: var(--green); border-color: transparent; color: #fff; }
+  button.green:hover { background: #2ea043; }
+  button.danger { background: var(--red); border-color: transparent; color: #fff; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .video-pill {
+    flex: 1; min-width: 200px; background: var(--input); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 10px; font-family: Consolas, monospace; font-size: 12px;
+    color: #7ee787; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .preset-wrap { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+  .preset-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 9px; border-radius: 99px; font-size: 11.5px;
+    background: var(--input); border: 1px solid var(--border); color: var(--text); cursor: pointer;
+  }
+  .preset-chip:hover { border-color: var(--accent); background: rgba(47,129,247,0.14); }
+  .preset-chip.user { border-color: rgba(63,185,80,0.45); }
+  .preset-chip .del { color: #f85149; font-weight: 700; padding: 0 3px; border-radius: 4px; }
+  .preset-chip .del:hover { background: rgba(248,81,73,0.2); }
+  .modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .mode-btn {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+    padding: 6px 8px; background: var(--input); border: 1px solid var(--border);
+    border-radius: 7px; cursor: pointer; text-align: left;
+  }
+  .mode-btn .m-title { font-size: 12px; font-weight: 600; color: var(--text); }
+  .mode-btn .m-ex { font-size: 10.5px; color: var(--muted); font-family: Consolas, "MS Gothic", monospace; }
+  .mode-btn.active { border-color: var(--accent); background: rgba(47,129,247,0.20); }
+  .mode-btn.active .m-ex { color: #79c0ff; }
+  .anim-pills { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+  .anim-btn {
+    padding: 6px 6px; border-radius: 6px; font-size: 11.5px; text-align: center;
+    background: var(--input); border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+  }
+  .anim-btn.active { border-color: var(--accent); background: rgba(47,129,247,0.18); color: #fff; font-weight: 600; }
+  .remix-panel {
+    margin-top: 8px; padding: 9px 10px; border-radius: 8px;
+    background: rgba(47,129,247,0.07); border: 1px solid rgba(47,129,247,0.32);
+    display: none;
+  }
+  .remix-panel.show { display: block; }
+  .remix-hint { font-size: 11.5px; color: #8b949e; margin: 0 0 7px; }
+  .remix-chips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+  .rchip {
+    display: flex; align-items: center; gap: 5px; padding: 5px 7px;
+    border-radius: 6px; background: var(--input); border: 1px solid var(--border);
+    font-size: 11.5px; cursor: pointer; color: var(--muted);
+  }
+  .rchip.on { border-color: #3fb950; background: rgba(35,134,54,0.22); color: #e6edf3; font-weight: 500; }
+  .rchip .rdot { width: 7px; height: 7px; border-radius: 50%; background: #484f58; flex-shrink: 0; }
+  .rchip.on .rdot { background: #3fb950; box-shadow: 0 0 6px #3fb950; }
+  .themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .theme-btn {
+    display: flex; align-items: center; gap: 7px; padding: 6px 8px;
+    background: var(--input); border: 1px solid var(--border); border-radius: 7px;
+    cursor: pointer; font-size: 12px; color: var(--text);
+  }
+  .theme-btn.active { border-color: var(--accent); background: rgba(47,129,247,0.16); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .checks { display: flex; gap: 14px; flex-wrap: wrap; }
+  .chk { display: flex; align-items: center; gap: 5px; cursor: pointer; font-size: 12.5px; }
+  .chk input { accent-color: var(--accent); width: 14px; height: 14px; }
+  .custom-box { margin-top: 8px; display: none; }
+  .custom-box.show { display: block; }
+  .progress-wrap { margin-top: 8px; display: none; }
+  .progress-bar { height: 7px; background: var(--input); border-radius: 99px; overflow: hidden; }
+  .progress-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.15s; }
+  .status { font-size: 12px; color: var(--muted); margin-top: 6px; min-height: 16px; }
+  .status.err { color: #f85149; }
+  .status.ok { color: #3fb950; }
+</style>
+</head>
+<body>
+  <div class="top-bar">
+    <h1>GlyphWallpaper <span class="badge">LIVE SCRIPT • FLOW • REMIX</span></h1>
+    <button id="btnCapture" title="Мгновенный скриншот обоев">Скрин PNG</button>
+  </div>
+
+  <!-- Media Picker -->
+  <div class="card">
+    <div class="row">
+      <div id="videoName" class="video-pill">Файл не выбран</div>
+      <button class="primary" id="btnPick">Выбрать видео / фото…</button>
+    </div>
+  </div>
+
+  <!-- Navigation Tabs -->
+  <div class="tabs">
+    <div class="tab active" data-tab="style">Стиль &amp; Режимы</div>
+    <div class="tab" data-tab="fx">Цвет, Шрифт &amp; Эффекты</div>
+    <div class="tab" data-tab="system">Экран, HUD &amp; Экспорт</div>
+  </div>
+
+  <!-- TAB 1: STYLE, PRESETS, MODES, ANIMATION -->
+  <div class="pane active" id="pane-style">
+    <div class="card">
+      <div class="card-title">Пресеты настроек (готовые и ваши)</div>
+      <div class="preset-wrap" id="builtinPresets"></div>
+      <div class="preset-wrap" id="userPresets" style="display:none;"></div>
+      <div class="row" style="margin-top:4px;">
+        <input type="text" id="newPresetName" placeholder="Название своего пресета..." style="flex:1;">
+        <button id="btnSavePreset">Сохранить текущий</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Из чего рисуется картинка</div>
+      <div class="modes" id="textModes"></div>
+
+      <div class="remix-panel" id="remixPanel">
+        <p class="remix-hint">Включайте и выключайте слои Ремикса (при включённых Глифах 3×3 контуры лиц остаются чёткими, а заливки сплетаются из выбранных элементов):</p>
+        <div class="remix-chips" id="remixChips"></div>
+        <div class="row" style="margin-top:8px;">
+          <div class="field" style="flex:1;">
+            <label>Ширина блоков в Ремиксе <span id="vSlotSize">8 симв.</span></label>
+            <input type="range" id="remixSlotSize" min="4" max="16" step="2" value="8">
+          </div>
+        </div>
+      </div>
+
+      <div class="custom-box" id="customBox">
+        <label style="display:block;font-size:11.5px;color:var(--muted);margin-bottom:3px;">
+          Ваши слова, фразы или код (русский / английский, можно в несколько строк):
+        </label>
+        <textarea id="customText" placeholder="shadow light pulse matrix cyber flow..."></textarea>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Динамика и анимация текста (работает для всех режимов)</div>
+      <div class="anim-pills" id="animPills"></div>
+      <div class="grid2" style="margin-top:9px;">
+        <div class="field">
+          <label>Скорость анимации текста <span id="vAnimSpeed">1.0×</span></label>
+          <input type="range" id="animSpeed" min="0.2" max="3.0" step="0.1" value="1.0">
+        </div>
+        <div class="field">
+          <label>Дождь Матрицы (световые капли) <span id="vMatrixRain">0%</span></label>
+          <input type="range" id="matrixRain" min="0" max="1.0" step="0.05" value="0">
+        </div>
+        <div class="field">
+          <label>Световая волна (дыхание света) <span id="vLightWave">0%</span></label>
+          <input type="range" id="lightWave" min="0" max="1.0" step="0.05" value="0">
+        </div>
+        <div class="field">
+          <label>Частицы света (пылинки) <span id="vParticles">0%</span></label>
+          <input type="range" id="particles" min="0" max="1.0" step="0.05" value="0">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: COLOR, TYPOGRAPHY, CLARITY & POST-FX -->
+  <div class="pane" id="pane-fx">
+    <div class="card">
+      <div class="card-title">Цветовая тема (наведите для описания)</div>
+      <div class="themes" id="themes"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Шрифт и детализация</div>
+      <div class="grid3" style="margin-bottom:9px;">
+        <div class="field">
+          <label>Шрифт</label>
+          <select id="fontFamily">
+            <option value="Consolas">Consolas (чёткий)</option>
+            <option value="Courier New">Courier New (классика)</option>
+            <option value="Lucida Console">Lucida Console (широкий)</option>
+            <option value="MS Gothic">MS Gothic (японский)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Размер шрифта <span id="vFontSize">13 px</span></label>
+          <input type="range" id="fontSize" min="8" max="24" step="1" value="13">
+        </div>
+        <div class="field" style="display:flex;align-items:flex-end;padding-bottom:3px;">
+          <label class="chk"><input type="checkbox" id="fontBold"> Жирный шрифт (Bold)</label>
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="field">
+          <label>Чёткость деталей (Clarity) <span id="vClarity">0.75</span></label>
+          <input type="range" id="clarity" min="0" max="1.50" step="0.05" value="0.75">
+        </div>
+        <div class="field">
+          <label>Чёткость контуров (Edge Boost) <span id="vEdgeBoost">1.55</span></label>
+          <input type="range" id="edgeBoost" min="1.0" max="2.4" step="0.05" value="1.55">
+        </div>
+        <div class="field">
+          <label>Подложка оригинала (фото/видео под текстом) <span id="vMediaUnderlay">0%</span></label>
+          <input type="range" id="mediaUnderlay" min="0" max="0.85" step="0.02" value="0">
+        </div>
+        <div class="field">
+          <label>Подложка ячеек (цвет фона) <span id="vCellBg">12%</span></label>
+          <input type="range" id="cellBg" min="0" max="0.60" step="0.02" value="0.12">
+        </div>
+        <div class="field">
+          <label>Анти-мерцание (гистерезис) <span id="vHysteresis">0.055</span></label>
+          <input type="range" id="hysteresis" min="0" max="0.15" step="0.005" value="0.055">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Цветокоррекция и Пост-эффекты</div>
+      <div class="grid2">
+        <div class="field">
+          <label>Глубина чёрного фона <span id="vBlackCut">0.04</span></label>
+          <input type="range" id="blackCut" min="0" max="0.30" step="0.01" value="0.04">
+        </div>
+        <div class="field">
+          <label>Яркость <span id="vBrightness">1.00</span></label>
+          <input type="range" id="brightness" min="0.50" max="1.80" step="0.05" value="1.00">
+        </div>
+        <div class="field">
+          <label>Гамма (средние тона) <span id="vGamma">0.96</span></label>
+          <input type="range" id="gamma" min="0.50" max="1.60" step="0.02" value="0.96">
+        </div>
+        <div class="field">
+          <label>Насыщенность цветов <span id="vSaturation">1.10</span></label>
+          <input type="range" id="saturation" min="0.40" max="2.50" step="0.05" value="1.10">
+        </div>
+        <div class="field">
+          <label>Контраст <span id="vContrast">1.08</span></label>
+          <input type="range" id="contrast" min="0.70" max="1.80" step="0.05" value="1.08">
+        </div>
+        <div class="field">
+          <label>Неоновое свечение (HDR Bloom) <span id="vGlow">0.00</span></label>
+          <input type="range" id="glow" min="0" max="0.50" step="0.05" value="0">
+        </div>
+        <div class="field">
+          <label>CRT Сканлайны (монитор) <span id="vScanlines">0%</span></label>
+          <input type="range" id="scanlines" min="0" max="1.0" step="0.05" value="0">
+        </div>
+        <div class="field">
+          <label>Хроматическая аберрация (RGB) <span id="vChromatic">0%</span></label>
+          <input type="range" id="chromatic" min="0" max="1.0" step="0.05" value="0">
+        </div>
+      </div>
+      <div class="checks" style="margin-top:9px;">
+        <label class="chk"><input type="checkbox" id="invert"> Инвертировать цвета</label>
+        <label class="chk"><input type="checkbox" id="flipH"> Отразить по горизонтали</label>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: SCREEN, HUD TERMINAL & MP4/PNG EXPORT -->
+  <div class="pane" id="pane-system">
+    <div class="card">
+      <div class="card-title">Окно живого кода поверх обоев (HUD-терминал)</div>
+      <div class="field">
+        <label>Отображение HUD-терминала (в реальном времени пишет цвет, HEX, яркость и склейки кадра)</label>
+        <select id="showHud">
+          <option value="none">Выключено (чистые обои на весь экран)</option>
+          <option value="corner">В правом нижнем углу (компактный терминал)</option>
+          <option value="bottom">Снизу по центру</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Экран, воспроизведение и Windows</div>
+      <div class="grid2" style="margin-bottom:9px;">
+        <div class="field">
+          <label>Монитор</label>
+          <select id="monitor"></select>
+        </div>
+        <div class="field">
+          <label>Режим отображения</label>
+          <select id="displayMode">
+            <option value="desktop">Живые обои рабочего стола (за иконками)</option>
+            <option value="window">Отдельное окно (предпросмотр)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Заполнение экрана</label>
+          <select id="fit">
+            <option value="cover">Заполнить весь экран (cover)</option>
+            <option value="contain">Вписать целиком (contain)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Частота (FPS)</label>
+          <select id="targetFps">
+            <option value="24">24 fps</option>
+            <option value="30">30 fps</option>
+            <option value="60">60 fps</option>
+          </select>
+        </div>
+      </div>
+      <div class="field" style="margin-bottom:9px;">
+        <label>Скорость воспроизведения видео <span id="vSpeed">1.00×</span></label>
+        <input type="range" id="playbackSpeed" min="0.25" max="2.0" step="0.05" value="1.0">
+      </div>
+      <div class="checks">
+        <label class="chk"><input type="checkbox" id="pauseOnFullscreen"> Пауза в полноэкранных играх/видео</label>
+        <label class="chk"><input type="checkbox" id="autostart"> Автозапуск с Windows</label>
+        <label class="chk"><input type="checkbox" id="muted"> Без звука</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Экспорт файла обоев (MP4 / PNG для ПК и телефона)</div>
+      <div class="grid2" style="margin-bottom:9px;">
+        <div class="field">
+          <label>Формат устройства</label>
+          <select id="expPreset">
+            <option value="pc">ПК Full HD (1920×1080 — 16:9)</option>
+            <option value="pc-2k">ПК 2K QHD (2560×1440 — 16:9)</option>
+            <option value="pc-4k">ПК 4K UHD (3840×2160 — 16:9)</option>
+            <option value="phone">Телефон (1080×1920 — 9:16)</option>
+            <option value="source">Оригинальное разрешение видео</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Фрагмент (опционально, в сек)</label>
+          <div class="row" style="margin:0;">
+            <input type="text" id="expStart" placeholder="Старт (0)" style="flex:1;">
+            <input type="text" id="expDur" placeholder="Длина (всё)" style="flex:1;">
+          </div>
+        </div>
+      </div>
+      <div class="row">
+        <button class="green" id="btnExportMp4">Экспортировать MP4-обои</button>
+        <button id="btnExportPng">Экспортировать PNG-кадр</button>
+        <button class="danger" id="btnCancelExport" style="display:none;">Отмена</button>
+        <button id="btnOpenFolder" style="display:none;">Открыть папку</button>
+      </div>
+      <div class="progress-wrap" id="progWrap">
+        <div class="progress-bar"><div class="progress-fill" id="progFill"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="status" id="status">Готово. Изменяйте любые параметры — обои обновляются в реальном времени.</div>
+
+<script>
+(() => {
+  const BUILTIN_PRESETS = [
+    {
+      name: "Арт-гравюра (Штрихи + Оригинал + Волны)",
+      vals: { theme: "natural", textMode: "flow", textAnim: "live_type", animSpeed: 1.0, fontSize: 12, clarity: 0.85, cellBg: 0.00, mediaUnderlay: 0.48, lightWave: 0.65, particles: 0.55, blackCut: 0.03, brightness: 1.05, gamma: 0.95, saturation: 1.18, contrast: 1.10, glow: 0.22, matrixRain: 0.0, scanlines: 0.0, chromatic: 0.0, showHud: "none" }
+    },
+    {
+      name: "Натуральные глифы (3×3)",
+      vals: { theme: "natural", textMode: "shape", textAnim: "static", fontSize: 13, clarity: 0.75, cellBg: 0.12, mediaUnderlay: 0.0, lightWave: 0.0, particles: 0.0, blackCut: 0.04, brightness: 1.0, gamma: 0.96, saturation: 1.10, contrast: 1.08, edgeBoost: 1.55, glow: 0.0, matrixRain: 0.0, scanlines: 0.0, chromatic: 0.0, showHud: "none" }
+    },
+    {
+      name: "Живой Скрипт + HUD",
+      vals: { theme: "natural", textMode: "code_script", textAnim: "live_type", animSpeed: 1.1, fontSize: 12, clarity: 0.70, cellBg: 0.22, blackCut: 0.04, brightness: 1.05, gamma: 0.95, saturation: 1.20, contrast: 1.10, glow: 0.10, matrixRain: 0.0, scanlines: 0.15, chromatic: 0.0, showHud: "corner" }
+    },
+    {
+      name: "Ремикс: Глифы + HEX + Цвета + Код",
+      vals: { theme: "natural", textMode: "remix", remixMask: 1 | 2 | 4 | 16, remixSlotSize: 8, textAnim: "live_type", animSpeed: 0.9, fontSize: 13, clarity: 0.75, cellBg: 0.18, blackCut: 0.04, brightness: 1.0, gamma: 0.96, saturation: 1.15, contrast: 1.10, glow: 0.0, matrixRain: 0.0, scanlines: 0.0, chromatic: 0.0, showHud: "none" }
+    },
+    {
+      name: "Матрица (Иероглифы + Дождь)",
+      vals: { theme: "matrix", textMode: "katakana", textAnim: "rain", animSpeed: 1.0, fontSize: 14, clarity: 0.80, cellBg: 0.06, blackCut: 0.05, brightness: 1.08, gamma: 0.92, saturation: 1.15, contrast: 1.12, glow: 0.25, matrixRain: 0.75, scanlines: 0.20, chromatic: 0.0, showHud: "none" }
+    },
+    {
+      name: "Кино / Высокая резкость",
+      vals: { theme: "natural", textMode: "shape", textAnim: "static", fontSize: 11, clarity: 1.20, cellBg: 0.00, blackCut: 0.05, brightness: 1.0, gamma: 0.95, saturation: 1.18, contrast: 1.12, edgeBoost: 1.75, glow: 0.0, matrixRain: 0.0, scanlines: 0.0, chromatic: 0.0, showHud: "none" }
+    },
+    {
+      name: "Брайль Ultra-HD",
+      vals: { theme: "natural", textMode: "braille", textAnim: "static", fontSize: 12, clarity: 0.85, cellBg: 0.08, blackCut: 0.05, brightness: 1.08, gamma: 0.94, saturation: 1.25, contrast: 1.15, glow: 0.15, matrixRain: 0.0, scanlines: 0.0, chromatic: 0.0, showHud: "none" }
+    },
+    {
+      name: "Цветная мозаика",
+      vals: { theme: "natural", textMode: "mosaic", textAnim: "static", fontSize: 12, clarity: 0.60, cellBg: 0.38, blackCut: 0.02, brightness: 1.0, gamma: 0.96, saturation: 1.15, contrast: 1.05, glow: 0.0, matrixRain: 0.0, scanlines: 0.12, chromatic: 0.0, showHud: "none" }
+    },
+    {
+      name: "Киберпанк (Иероглифы + HEX + CRT)",
+      vals: { theme: "cyberpunk", textMode: "remix", remixMask: 1 | 2 | 256 | 512, remixSlotSize: 8, textAnim: "pulse", animSpeed: 1.2, fontSize: 13, clarity: 0.90, cellBg: 0.16, blackCut: 0.06, brightness: 1.05, gamma: 0.94, saturation: 1.35, contrast: 1.18, glow: 0.30, matrixRain: 0.25, scanlines: 0.30, chromatic: 0.35, showHud: "none" }
+    },
+    {
+      name: "Поток своих слов",
+      vals: { theme: "natural", textMode: "custom_text", textAnim: "scroll", animSpeed: 0.4, fontSize: 12, clarity: 0.65, cellBg: 0.10, blackCut: 0.05, brightness: 1.0, gamma: 0.96, saturation: 1.05, contrast: 1.10, glow: 0.0, matrixRain: 0.0, scanlines: 0.0, chromatic: 0.0, showHud: "none" }
+    },
+    {
+      name: "Постер (контрастный)",
+      vals: { theme: "poster", textMode: "shape", textAnim: "static", fontSize: 14, clarity: 0.80, cellBg: 0.00, blackCut: 0.11, brightness: 1.0, gamma: 0.92, saturation: 1.55, contrast: 1.25, edgeBoost: 1.70, glow: 0.0, matrixRain: 0.0, scanlines: 0.0, chromatic: 0.0, showHud: "none" }
+    }
+  ];
+
+  const TEXT_MODES = [
+    { id: "shape",          title: "Глифы (3×3)",    ex: "8B8BSR&a,." },
+    { id: "flow",           title: "Штрихи (Flow)",   ex: "- / | \\ ~ +" },
+    { id: "remix",          title: "Ремикс ★",        ex: "микс слоёв" },
+    { id: "code_script",    title: "Живой Скрипт",    ex: "ink(RED);█" },
+    { id: "katakana",       title: "Иероглифы",       ex: "ｱｲｳｴｵｶｷｸｹ" },
+    { id: "color_names",    title: "Цвета EN",        ex: "RED CYAN" },
+    { id: "color_names_ru", title: "Цвета RU",        ex: "КРАСНЫЙ" },
+    { id: "hex_color",      title: "HEX-коды",        ex: "#FF2A55" },
+    { id: "custom_text",    title: "Свои слова",      ex: "shadow flow" },
+    { id: "digits",         title: "Цифры (0–9)",     ex: "80964532" },
+    { id: "binary",         title: "Бинарный",        ex: "01001101" },
+    { id: "cyber",          title: "Кибер-глифы",     ex: "∆∑∞○●◇◆╬" },
+    { id: "braille",        title: "Брайль Ultra-HD", ex: "2×4 точки" },
+    { id: "mosaic",         title: "Мозаика",         ex: "цветн. сетка" }
+  ];
+
+  const REMIX_LAYERS = [
+    { bit: 1,   label: "Глифы 3×3" },
+    { bit: 2,   label: "HEX" },
+    { bit: 4,   label: "Цвета EN" },
+    { bit: 8,   label: "Цвета RU" },
+    { bit: 16,  label: "Скрипт" },
+    { bit: 32,  label: "Свои слова" },
+    { bit: 64,  label: "Цифры" },
+    { bit: 128, label: "Бинарный" },
+    { bit: 256,  label: "Иероглифы" },
+    { bit: 512,  label: "Кибер ∆◆" },
+    { bit: 1024, label: "Штрихи Flow" }
+  ];
+
+  const ANIM_MODES = [
+    { id: "static",    label: "Статика",       tip: "Текст неподвижен, меняются только цвета и контекст от видео" },
+    { id: "live_type", label: "Живая печать",  tip: "Строки и токены плавно обновляются / перепечатываются с курсором" },
+    { id: "scroll",    label: "Бегущая строка",tip: "Плавное горизонтальное движение текста и кода" },
+    { id: "rain",      label: "Падение (Матрица)", tip: "Вертикальное падение колонок сверху вниз" },
+    { id: "pulse",     label: "На движение",   tip: "Статично на покое, переписывается на движении и склейках видео" }
+  ];
+
+  const THEMES = [
+    { id: "natural",   name: "Натурал",   color: "#58a6ff", tip: "Родные натуральные цвета исходного видео или фото (по умолчанию)" },
+    { id: "vivid",     name: "Яркий",     color: "#ff9f0a", tip: "Слегка усиленная насыщенность и контраст" },
+    { id: "poster",    name: "Постер",    color: "#ff3b30", tip: "Плакатный стиль: глубоко отсекает тёмный фон в чёрный и усиливает цвета" },
+    { id: "matrix",    name: "Матрица",   color: "#39d353", tip: "Изумрудно-зелёный терминал" },
+    { id: "cyberpunk", name: "Киберпанк", color: "#ff2a85", tip: "Неоновый дуотон: циан + маджента" },
+    { id: "amber",     name: "Янтарь",    color: "#ffb000", tip: "Тёплый ретро-монитор" },
+    { id: "crimson",   name: "Багровый",  color: "#e6192e", tip: "Красно-чёрный контраст" },
+    { id: "mono",      name: "Монохром",  color: "#e6edf3", tip: "Чёрно-белая графика" }
+  ];
+
+  let settings = {};
+  let userPresets = [];
+  let lastExportPath = "";
+  let pushTimer = null;
+
+  const $ = id => document.getElementById(id);
+  const post = obj => window.chrome?.webview?.postMessage(obj);
+
+  // Tabs
+  document.querySelectorAll(".tab").forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".pane").forEach(p => p.classList.remove("active"));
+      tab.classList.add("active");
+      $("pane-" + tab.dataset.tab).classList.add("active");
+    };
+  });
+
+  // Built-in presets
+  const bpEl = $("builtinPresets");
+  BUILTIN_PRESETS.forEach(p => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "preset-chip";
+    chip.textContent = p.name;
+    chip.onclick = () => {
+      Object.assign(settings, {
+        mediaUnderlay: 0.0, lightWave: 0.0, particles: 0.0,
+        matrixRain: 0.0, scanlines: 0.0, chromatic: 0.0, glow: 0.0, showHud: "none"
+      }, p.vals);
+      applySettingsToControls();
+      post({ type: "updateSettings", settings });
+      setStatus(`Применён пресет «${p.name}»`, "ok");
+    };
+    bpEl.appendChild(chip);
+  });
+
+  function renderUserPresets() {
+    const upEl = $("userPresets");
+    upEl.innerHTML = "";
+    if (!userPresets || userPresets.length === 0) {
+      upEl.style.display = "none";
+      return;
+    }
+    upEl.style.display = "flex";
+    userPresets.forEach(p => {
+      const chip = document.createElement("div");
+      chip.className = "preset-chip user";
+      const lbl = document.createElement("span");
+      lbl.textContent = "★ " + p.name;
+      lbl.onclick = () => {
+        post({ type: "applyUserPreset", id: p.id });
+        setStatus(`Применён ваш пресет «${p.name}»`, "ok");
+      };
+      const del = document.createElement("span");
+      del.className = "del";
+      del.textContent = "×";
+      del.title = "Удалить пресет";
+      del.onclick = ev => {
+        ev.stopPropagation();
+        post({ type: "deletePreset", id: p.id });
+      };
+      chip.appendChild(lbl);
+      chip.appendChild(del);
+      upEl.appendChild(chip);
+    });
+  }
+
+  $("btnSavePreset").onclick = () => {
+    const name = $("newPresetName").value.trim();
+    if (!name) { setStatus("Введите название пресета перед сохранением.", "err"); return; }
+    readFormIntoSettings();
+    post({ type: "updateSettings", settings });
+    setTimeout(() => {
+      post({ type: "savePreset", name });
+      $("newPresetName").value = "";
+    }, 50);
+  };
+
+  // Text Mode buttons
+  const modesEl = $("textModes");
+  TEXT_MODES.forEach(m => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "mode-btn";
+    b.dataset.mode = m.id;
+    b.innerHTML = `<span class="m-title">${m.title}</span><span class="m-ex">${m.ex}</span>`;
+    b.onclick = () => {
+      settings.textMode = m.id;
+      syncModeButtons();
+      scheduleUpdate();
+    };
+    modesEl.appendChild(b);
+  });
+
+  // Remix chips
+  const remixChipsEl = $("remixChips");
+  REMIX_LAYERS.forEach(l => {
+    const c = document.createElement("button");
+    c.type = "button";
+    c.className = "rchip";
+    c.dataset.bit = String(l.bit);
+    c.innerHTML = `<span class="rdot"></span>${l.label}`;
+    c.onclick = () => {
+      let mask = settings.remixMask || 0;
+      const next = (mask & l.bit) ? (mask & ~l.bit) : (mask | l.bit);
+      if (next === 0) { setStatus("В Ремиксе должен быть включён хотя бы один слой.", "err"); return; }
+      settings.remixMask = next;
+      syncModeButtons();
+      scheduleUpdate();
+    };
+    remixChipsEl.appendChild(c);
+  });
+
+  // Animation pills
+  const animEl = $("animPills");
+  ANIM_MODES.forEach(a => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "anim-btn";
+    b.dataset.anim = a.id;
+    b.textContent = a.label;
+    b.title = a.tip;
+    b.onclick = () => {
+      settings.textAnim = a.id;
+      syncAnimButtons();
+      scheduleUpdate();
+    };
+    animEl.appendChild(b);
+  });
+
+  // Theme buttons
+  const themesEl = $("themes");
+  THEMES.forEach(t => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "theme-btn";
+    b.dataset.theme = t.id;
+    b.title = t.tip;
+    b.innerHTML = `<span class="dot" style="background:${t.color}"></span>${t.name}`;
+    b.onclick = () => {
+      settings.theme = t.id;
+      syncThemeButtons();
+      scheduleUpdate();
+    };
+    themesEl.appendChild(b);
+  });
+
+  function syncModeButtons() {
+    document.querySelectorAll(".mode-btn").forEach(b => b.classList.toggle("active", b.dataset.mode === settings.textMode));
+    const isRemix = settings.textMode === "remix";
+    $("remixPanel").classList.toggle("show", isRemix);
+    const mask = settings.remixMask || 23;
+    document.querySelectorAll(".rchip").forEach(c => {
+      const bit = parseInt(c.dataset.bit, 10);
+      c.classList.toggle("on", (mask & bit) !== 0);
+    });
+    const needCustom = settings.textMode === "custom_text" || (isRemix && (mask & 32) !== 0);
+    $("customBox").classList.toggle("show", needCustom);
+  }
+
+  function syncAnimButtons() {
+    document.querySelectorAll(".anim-btn").forEach(b => b.classList.toggle("active", b.dataset.anim === settings.textAnim));
+  }
+
+  function syncThemeButtons() {
+    document.querySelectorAll(".theme-btn").forEach(b => b.classList.toggle("active", b.dataset.theme === settings.theme));
+  }
+
+  function updateValueLabels() {
+    $("vSlotSize").textContent = `${$("remixSlotSize").value} симв.`;
+    $("vAnimSpeed").textContent = `${Number($("animSpeed").value).toFixed(1)}×`;
+    $("vMatrixRain").textContent = `${Math.round(Number($("matrixRain").value) * 100)}%`;
+    $("vLightWave").textContent = `${Math.round(Number($("lightWave").value) * 100)}%`;
+    $("vParticles").textContent = `${Math.round(Number($("particles").value) * 100)}%`;
+    $("vMediaUnderlay").textContent = `${Math.round(Number($("mediaUnderlay").value) * 100)}%`;
+    $("vFontSize").textContent = `${$("fontSize").value} px`;
+    $("vClarity").textContent = Number($("clarity").value).toFixed(2);
+    $("vEdgeBoost").textContent = Number($("edgeBoost").value).toFixed(2);
+    $("vCellBg").textContent = `${Math.round(Number($("cellBg").value) * 100)}%`;
+    $("vHysteresis").textContent = Number($("hysteresis").value).toFixed(3);
+    $("vBlackCut").textContent = Number($("blackCut").value).toFixed(2);
+    $("vBrightness").textContent = Number($("brightness").value).toFixed(2);
+    $("vGamma").textContent = Number($("gamma").value).toFixed(2);
+    $("vSaturation").textContent = Number($("saturation").value).toFixed(2);
+    $("vContrast").textContent = Number($("contrast").value).toFixed(2);
+    $("vGlow").textContent = Number($("glow").value).toFixed(2);
+    $("vScanlines").textContent = `${Math.round(Number($("scanlines").value) * 100)}%`;
+    $("vChromatic").textContent = `${Math.round(Number($("chromatic").value) * 100)}%`;
+    $("vSpeed").textContent = `${Number($("playbackSpeed").value).toFixed(2)}×`;
+  }
+
+  function readFormIntoSettings() {
+    settings.remixSlotSize = parseInt($("remixSlotSize").value, 10);
+    settings.animSpeed = parseFloat($("animSpeed").value);
+    settings.matrixRain = parseFloat($("matrixRain").value);
+    settings.lightWave = parseFloat($("lightWave").value);
+    settings.particles = parseFloat($("particles").value);
+    settings.mediaUnderlay = parseFloat($("mediaUnderlay").value);
+    settings.customText = $("customText").value;
+    settings.fontFamily = $("fontFamily").value;
+    settings.fontBold = $("fontBold").checked;
+    settings.fontSize = parseInt($("fontSize").value, 10);
+    settings.clarity = parseFloat($("clarity").value);
+    settings.edgeBoost = parseFloat($("edgeBoost").value);
+    settings.cellBg = parseFloat($("cellBg").value);
+    settings.hysteresis = parseFloat($("hysteresis").value);
+    settings.blackCut = parseFloat($("blackCut").value);
+    settings.brightness = parseFloat($("brightness").value);
+    settings.gamma = parseFloat($("gamma").value);
+    settings.saturation = parseFloat($("saturation").value);
+    settings.contrast = parseFloat($("contrast").value);
+    settings.glow = parseFloat($("glow").value);
+    settings.scanlines = parseFloat($("scanlines").value);
+    settings.chromatic = parseFloat($("chromatic").value);
+    settings.invert = $("invert").checked;
+    settings.flipH = $("flipH").checked;
+    settings.showHud = $("showHud").value;
+    settings.playbackSpeed = parseFloat($("playbackSpeed").value);
+    settings.fit = $("fit").value;
+    settings.targetFps = parseInt($("targetFps").value, 10);
+    settings.monitorDeviceName = $("monitor").value;
+    settings.displayMode = $("displayMode").value;
+    settings.pauseOnFullscreen = $("pauseOnFullscreen").checked;
+    settings.autostart = $("autostart").checked;
+    settings.muted = $("muted").checked;
+  }
+
+  function applySettingsToControls() {
+    settings.textMode = settings.textMode || "shape";
+    settings.remixMask = settings.remixMask || 23;
+    settings.textAnim = settings.textAnim || "live_type";
+    settings.theme = settings.theme || "natural";
+
+    $("remixSlotSize").value = settings.remixSlotSize ?? 8;
+    $("animSpeed").value = settings.animSpeed ?? 1.0;
+    $("matrixRain").value = settings.matrixRain ?? 0.0;
+    $("lightWave").value = settings.lightWave ?? 0.0;
+    $("particles").value = settings.particles ?? 0.0;
+    $("mediaUnderlay").value = settings.mediaUnderlay ?? 0.0;
+    $("customText").value = settings.customText || "shadow light pulse matrix cyber flow neon drift";
+    $("fontFamily").value = settings.fontFamily || "Consolas";
+    $("fontBold").checked = settings.fontBold !== false;
+    $("fontSize").value = settings.fontSize ?? 13;
+    $("clarity").value = settings.clarity ?? 0.75;
+    $("edgeBoost").value = settings.edgeBoost ?? 1.55;
+    $("cellBg").value = settings.cellBg ?? 0.12;
+    $("hysteresis").value = settings.hysteresis ?? 0.055;
+    $("blackCut").value = settings.blackCut ?? 0.04;
+    $("brightness").value = settings.brightness ?? 1.0;
+    $("gamma").value = settings.gamma ?? 0.96;
+    $("saturation").value = settings.saturation ?? 1.10;
+    $("contrast").value = settings.contrast ?? 1.08;
+    $("glow").value = settings.glow ?? 0.0;
+    $("scanlines").value = settings.scanlines ?? 0.0;
+    $("chromatic").value = settings.chromatic ?? 0.0;
+    $("invert").checked = !!settings.invert;
+    $("flipH").checked = !!settings.flipH;
+    $("showHud").value = settings.showHud || "none";
+    $("playbackSpeed").value = settings.playbackSpeed ?? 1.0;
+    $("fit").value = settings.fit || "cover";
+    $("targetFps").value = String(settings.targetFps || 30);
+    $("monitor").value = settings.monitorDeviceName || "";
+    $("displayMode").value = settings.displayMode || "desktop";
+    $("pauseOnFullscreen").checked = settings.pauseOnFullscreen !== false;
+    $("autostart").checked = !!settings.autostart;
+    $("muted").checked = settings.muted !== false;
+
+    syncModeButtons();
+    syncAnimButtons();
+    syncThemeButtons();
+    updateValueLabels();
+  }
+
+  function scheduleUpdate() {
+    updateValueLabels();
+    readFormIntoSettings();
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => {
+      post({ type: "updateSettings", settings });
+    }, 30);
+  }
+
+  [
+    "remixSlotSize","animSpeed","matrixRain","lightWave","particles","mediaUnderlay","fontSize","clarity","edgeBoost","cellBg",
+    "hysteresis","blackCut","brightness","gamma","saturation","contrast","glow",
+    "scanlines","chromatic","playbackSpeed","customText"
+  ].forEach(id => $(id).addEventListener("input", scheduleUpdate));
+
+  [
+    "fontFamily","fontBold","invert","flipH","showHud","fit","targetFps",
+    "monitor","displayMode","pauseOnFullscreen","autostart","muted"
+  ].forEach(id => $(id).addEventListener("change", scheduleUpdate));
+
+  $("btnPick").onclick = () => post({ type: "pickVideo" });
+  $("btnCapture").onclick = () => post({ type: "capturePng" });
+
+  function startExport(mode) {
+    readFormIntoSettings();
+    post({
+      type: "startExport",
+      mode,
+      videoPath: settings.videoPath || "",
+      preset: $("expPreset").value,
+      textMode: settings.textMode || "shape",
+      remixMask: settings.remixMask || 23,
+      remixSlotSize: settings.remixSlotSize || 8,
+      textAnim: settings.textAnim || "live_type",
+      animSpeed: settings.animSpeed ?? 1.0,
+      customText: settings.customText || "",
+      fontFamily: settings.fontFamily || "Consolas",
+      fontBold: settings.fontBold !== false,
+      cellBg: settings.cellBg ?? 0.12,
+      theme: settings.theme || "natural",
+      fit: settings.fit || "cover",
+      fontSize: settings.fontSize || 13,
+      blackCut: settings.blackCut ?? 0.04,
+      brightness: settings.brightness ?? 1.0,
+      gamma: settings.gamma ?? 0.96,
+      saturation: settings.saturation ?? 1.10,
+      contrast: settings.contrast ?? 1.08,
+      clarity: settings.clarity ?? 0.75,
+      edgeBoost: settings.edgeBoost ?? 1.55,
+      mediaUnderlay: settings.mediaUnderlay ?? 0.0,
+      scanlines: settings.scanlines ?? 0.0,
+      invert: !!settings.invert,
+      keepAudio: !settings.muted,
+      startSec: $("expStart").value.trim(),
+      durationSec: $("expDur").value.trim(),
+      timestampSec: $("expStart").value.trim()
+    });
+  }
+
+  $("btnExportMp4").onclick = () => startExport("mp4");
+  $("btnExportPng").onclick = () => startExport("png");
+  $("btnCancelExport").onclick = () => post({ type: "cancelExport" });
+  $("btnOpenFolder").onclick = () => lastExportPath && post({ type: "openFolder", path: lastExportPath });
+
+  function setStatus(text, kind = "") {
+    const el = $("status");
+    el.textContent = text;
+    el.className = "status" + (kind ? " " + kind : "");
+  }
+
+  function applySnapshot(data) {
+    settings = data.settings || {};
+    userPresets = data.userPresets || [];
+    const monitors = data.monitors || [];
+
+    const monSel = $("monitor");
+    monSel.innerHTML = `<option value="">Основной монитор (авто)</option>`;
+    monitors.forEach(m => {
+      const opt = document.createElement("option");
+      opt.value = m.deviceName;
+      opt.textContent = m.label;
+      monSel.appendChild(opt);
+    });
+
+    const vp = settings.videoPath || "";
+    $("videoName").textContent = vp ? vp.split(/[\\/]/).pop() : "Файл не выбран";
+    $("videoName").title = vp;
+
+    renderUserPresets();
+    applySettingsToControls();
+
+    if (data.hasFfmpeg === false) {
+      setStatus("Внимание: ffmpeg.exe не найден в PATH — живые обои работают, но экспорт MP4/PNG требует FFmpeg.", "err");
+    }
+  }
+
+  window.chrome?.webview?.addEventListener("message", ev => {
+    const msg = ev.data;
+    if (!msg) return;
+    if (msg.type === "init") applySnapshot(msg.data);
+    else if (msg.type === "status") setStatus(msg.text, msg.isError ? "err" : "ok");
+    else if (msg.type === "exportStarted") {
+      lastExportPath = msg.outputPath || "";
+      $("btnExportMp4").disabled = true;
+      $("btnExportPng").disabled = true;
+      $("btnCancelExport").style.display = "inline-block";
+      $("btnOpenFolder").style.display = "none";
+      $("progWrap").style.display = "block";
+      $("progFill").style.width = "2%";
+      setStatus("Идёт экспорт обоев…");
+    } else if (msg.type === "exportProgress") {
+      $("progFill").style.width = `${Math.round(msg.pct)}%`;
+      setStatus(`Экспорт: ${msg.pct.toFixed(1)}% (${msg.done} / ${msg.total} кадров)`);
+    } else if (msg.type === "exportDone") {
+      lastExportPath = msg.outputPath || lastExportPath;
+      $("btnExportMp4").disabled = false;
+      $("btnExportPng").disabled = false;
+      $("btnCancelExport").style.display = "none";
+      $("btnOpenFolder").style.display = "inline-block";
+      $("progFill").style.width = "100%";
+      setStatus(`Готово! Сохранено: ${lastExportPath.split(/[\\/]/).pop()}`, "ok");
+    } else if (msg.type === "exportError") {
+      $("btnExportMp4").disabled = false;
+      $("btnExportPng").disabled = false;
+      $("btnCancelExport").style.display = "none";
+      setStatus(msg.message || "Ошибка экспорта.", "err");
+    }
+  });
+})();
+</script>
+</body>
+</html>
